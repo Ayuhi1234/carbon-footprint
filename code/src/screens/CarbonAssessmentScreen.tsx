@@ -8,7 +8,7 @@ import {
 } from '../services/carbon';
 import { profileService } from '../services/profile';
 import { CARBON_CATEGORIES, BAND_LABELS, formatKg, formatAssessed, formatPeriod, showCarbonError, bandMeaning, topSources, CO2E_EXPLAINED } from '../utils/carbon';
-import { Field, Draft, FieldValue, UserContext, fieldsToAsk, buildAnswer, readNumber, matchOptions, otherQuestionHint, noMatchMessage, yesOrNo, QOption, applyServerQuestions } from '../utils/carbonQuestions';
+import { Field, Draft, FieldValue, UserContext, fieldsToAsk, buildAnswer, readNumber, matchOptions, prefixOptions, typingRules, tooShortMessage, otherQuestionHint, noMatchMessage, yesOrNo, QOption, applyServerQuestions } from '../utils/carbonQuestions';
 import { showAlert } from '../utils/alert';
 import { useTheme, makeStyles, lightColors } from '../theme';
 import { TopicStepper, useCountUp, Confetti } from '../components/carbon/CarbonVisuals';
@@ -71,10 +71,13 @@ export function CarbonAssessmentScreen({ navigation }: any) {
   const [answered, setAnswered] = useState<CarbonCategoryKey[]>([]);
   const [resumedFrom, setResumedFrom] = useState<CarbonCategoryKey[]>([]); // answered on an earlier visit
   const [log, setLog] = useState<LoggedAnswer[]>([]); // sent this visit
-  // Set while re-answering a topic that was already sent; resumeAt is the topic to go back to.
-  const [editing, setEditing] = useState<{ category: CarbonCategoryKey; resumeAt: CarbonCategoryKey } | null>(null);
+  // Set while re-answering a topic that was already sent; resumeAt is the topic to go back to,
+  // and resumeDraft the answers already given there, put back afterwards (KAR-633).
+  const [editing, setEditing] = useState<{ category: CarbonCategoryKey; resumeAt: CarbonCategoryKey; resumeDraft: Draft } | null>(null);
   const [justChanged, setJustChanged] = useState<CarbonCategoryKey | null>(null); // for the "updated" message
   const [draft, setDraft] = useState<Draft>({}); // the current category, not sent yet
+  // The answer taken back with "Change" in the topic being answered, so it can be kept (KAR-628).
+  const [undone, setUndone] = useState<{ fieldKey: string; value: FieldValue; label: string } | null>(null);
   const [input, setInput] = useState('');
   const [inputError, setInputError] = useState<string | null>(null);
   const [listening, setListening] = useState(false);
@@ -86,6 +89,10 @@ export function CarbonAssessmentScreen({ navigation }: any) {
   const [reducedKg, setReducedKg] = useState<number | null>(null); // for the share message
   const [cardBox, setCardBox] = useState<{ width: number; height: number } | null>(null);
   const scrollRef = useRef<ScrollView>(null);
+  // The text box, and whether the last answer was typed: if so, the cursor goes back
+  // into the box when the next question shows, so the user can keep typing (KAR-623).
+  const inputRef = useRef<TextInput>(null);
+  const refocusRef = useRef(false);
   const recRef = useRef<any>(null);
   // Set while a start or answer request is in flight, so a fast double tap
   // can't send the same topic twice (the backend would reject the second).
@@ -124,6 +131,7 @@ export function CarbonAssessmentScreen({ navigation }: any) {
     setLog([]);
     setResumedFrom([]);
     setDraft({});
+    setUndone(null);
     setEditing(null);
     setJustChanged(null);
     setPhase('intro');
@@ -143,6 +151,7 @@ export function CarbonAssessmentScreen({ navigation }: any) {
       setResumedFrom(s.answeredCategories);
       setLog([]);
       setDraft({});
+      setUndone(null);
       setEditing(null);
       setJustChanged(null);
       setResumable(null);
@@ -165,6 +174,7 @@ export function CarbonAssessmentScreen({ navigation }: any) {
     setCategory(s.nextQuestion.category);
     setAnswered(s.answeredCategories);
     setDraft({});
+    setUndone(null);
     setEditing(null);
     setPhase('chat');
   };
@@ -195,7 +205,11 @@ export function CarbonAssessmentScreen({ navigation }: any) {
         setAnswered((a) => [...a, cat]);
         setJustChanged(null);
       }
-      setDraft({});
+      // After changing a finished topic, go back to the unfinished one with its answers kept.
+      const restore = changing && editing && !res.completed && res.nextQuestion?.category === editing.resumeAt
+        ? editing.resumeDraft
+        : null;
+      setDraft(restore ?? {});
       if (res.completed) {
         setResult(res.result);
         setCategory(null);
@@ -249,9 +263,21 @@ export function CarbonAssessmentScreen({ navigation }: any) {
   const answerField = (f: Field, value: FieldValue, label: string) => {
     if (!category || busyRef.current) return;
     clearComposer();
+    setUndone(null);
     const next = { ...draft, [f.key]: { value, label } };
     setDraft(next);
-    if (buildAnswer(category, next)) send(category, next, f);
+    if (!buildAnswer(category, next)) return;
+    // The last topic finishes the assessment, so it waits for "See my footprint":
+    // the user can check and change any answer first (KAR-633).
+    if (category === CARBON_CATEGORY_ORDER[TOTAL - 1]) return;
+    send(category, next, f);
+  };
+
+  // "See my footprint": send the last topic, which returns the result.
+  const finish = () => {
+    if (!category || busyRef.current || !buildAnswer(category, draft)) return;
+    const last = toAsk[toAsk.length - 1];
+    if (last) send(category, draft, last);
   };
 
   // Typed (or spoken) answer. A number field takes the number it can read; an answer
@@ -262,6 +288,7 @@ export function CarbonAssessmentScreen({ navigation }: any) {
     if (!current) return;
     const text = input.trim();
     if (!text) return;
+    refocusRef.current = true;
     // A reply to "Did you mean…?": yes picks the only suggestion, no dismisses them,
     // and naming one of the suggestions picks it. Anything else is a fresh answer.
     if (suggest && suggest.fieldKey === current.key && suggest.options.length > 0) {
@@ -272,6 +299,8 @@ export function CarbonAssessmentScreen({ navigation }: any) {
       const named = matchOptions({ ...current, options: suggest.options }, text);
       if (named.length === 1) { answerField(current, named[0].value, named[0].label); return; }
     }
+    // Too short for this question (e.g. a single letter): ask for a bit more, send nothing.
+    if (text.length < typingRules(current).minChars) { setInputError(tooShortMessage(current)); return; }
     if (current.number) {
       const read = readNumber(current, text);
       if (read.kind === 'value') { answerField(current, read.value, read.label); return; }
@@ -292,12 +321,17 @@ export function CarbonAssessmentScreen({ navigation }: any) {
     setInputError(null);
   };
 
-  // Undo the latest answer in the topic being answered (sent topics use startChange).
-  const changeLast = () => {
-    const last = drafted[drafted.length - 1];
-    if (!last) return;
-    setDraft((d) => { const next = { ...d }; delete next[last.key]; return next; });
+  // Change an answer in the topic being answered (sent topics use startChange). Like
+  // startChange, the tapped question and the ones after it are asked again.
+  const changeFrom = (key: string) => {
+    const at = drafted.findIndex((f) => f.key === key);
+    if (at < 0) return;
+    const old = draft[key];
+    const drop = drafted.slice(at).map((f) => f.key);
+    setDraft((d) => { const next = { ...d }; drop.forEach((k) => delete next[k]); return next; });
     clearComposer();
+    // Remember it, so the question can offer "Keep my old answer" like a finished topic does.
+    setUndone(old ? { fieldKey: key, value: old.value, label: old.label } : null);
   };
 
   // Answer a topic that was already sent again (before the last topic, which finishes
@@ -310,8 +344,9 @@ export function CarbonAssessmentScreen({ navigation }: any) {
     const mine = log.filter((e) => e.field.category === cat);
     const stop = fromKey ? mine.findIndex((e) => e.field.key === fromKey) : 0;
     const keep = stop > 0 ? mine.slice(0, stop) : [];
-    setEditing((e) => ({ category: cat, resumeAt: e?.resumeAt ?? category }));
+    setEditing((e) => ({ category: cat, resumeAt: e?.resumeAt ?? category, resumeDraft: e?.resumeDraft ?? draft }));
     setJustChanged(null);
+    setUndone(null);
     setCategory(cat);
     setDraft(Object.fromEntries(keep.map((e) => [e.field.key, { value: e.value, label: e.label }])));
   };
@@ -320,7 +355,8 @@ export function CarbonAssessmentScreen({ navigation }: any) {
     if (!editing || busyRef.current) return;
     clearComposer();
     setCategory(editing.resumeAt);
-    setDraft({});
+    setDraft(editing.resumeDraft);
+    setUndone(null);
     setEditing(null);
   };
 
@@ -343,8 +379,26 @@ export function CarbonAssessmentScreen({ navigation }: any) {
   };
 
   const inProgress = phase === 'chat' || phase === 'sending';
-  const fieldShare = toAsk.length && !editing ? drafted.length / toAsk.length : 0;
-  const progressPct = phase === 'result' ? 100 : inProgress ? ((answered.length + fieldShare) / TOTAL) * 100 : 0;
+  // Options matching what is being typed, shown above the text box (KAR-624). Hidden
+  // while Earth Buddy is already asking "Did you mean…?" about a sent answer.
+  const asking = !!suggest && !!current && suggest.fieldKey === current.key && suggest.options.length > 0;
+  const live = current && input.trim() && !asking ? prefixOptions(current, input) : [];
+  // The text box is hidden while an answer is saved and comes back for the next
+  // question; after a typed answer, put the cursor back in it.
+  useEffect(() => {
+    if (!refocusRef.current || phase !== 'chat' || !current) return;
+    refocusRef.current = false;
+    const t = setTimeout(() => inputRef.current?.focus(), 50);
+    return () => clearTimeout(t);
+  }, [phase, current?.key, category]);
+  // Every question in the last topic is answered and waiting for "See my footprint".
+  const readyToFinish = phase === 'chat' && !editing && lastIsFinal && !!category && !!buildAnswer(category, draft);
+  // Topics that are finished right now. A sent topic that is being changed isn't
+  // finished any more: it loses its tick and shows as the current topic until the
+  // new answer is sent, or the old one is kept (KAR-622).
+  const done = editing ? answered.filter((c) => c !== editing.category) : answered;
+  const fieldShare = toAsk.length ? drafted.length / toAsk.length : 0;
+  const progressPct = phase === 'result' ? 100 : inProgress ? ((done.length + fieldShare) / TOTAL) * 100 : 0;
   const stepNo = Math.min(answered.length + 1, TOTAL);
   const top = result?.breakdown
     ? CARBON_CATEGORY_ORDER.reduce<{ key: CarbonCategoryKey; kg: number } | null>((best, key) => {
@@ -374,8 +428,8 @@ export function CarbonAssessmentScreen({ navigation }: any) {
               <BotBubble><Text style={styles.botText}>{f.ask(ctx, draft)}</Text></BotBubble>
               <View style={styles.userRow}>
                 <View style={styles.userBubble}><Text style={styles.userText}>{draft[f.key].label}</Text></View>
-                {i === drafted.length - 1 && phase === 'chat' && (
-                  <TouchableOpacity onPress={changeLast} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="Change this answer" style={styles.changeBtn}>
+                {phase === 'chat' && (
+                  <TouchableOpacity onPress={() => changeFrom(f.key)} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="Change this answer" style={styles.changeBtn}>
                     <Text style={styles.changeText}>Change</Text>
                   </TouchableOpacity>
                 )}
@@ -387,6 +441,19 @@ export function CarbonAssessmentScreen({ navigation }: any) {
     current && (
             <>
               {sectionFor(current.category)}
+              {/* Same look as changing a finished topic: a short message, then "Keep my old answer" (KAR-628). */}
+              {undone && undone.fieldKey === current.key && phase === 'chat' && (
+                <>
+                  <BotBubble>
+                    <Text style={styles.botText}>Let's change this answer. Your other answers stay as they are.</Text>
+                  </BotBubble>
+                  <View style={styles.chips}>
+                    <TouchableOpacity style={styles.chip} onPress={() => answerField(current, undone.value, undone.label)} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={`Keep my old answer: ${undone.label}`}>
+                      <Text style={styles.chipText}>Keep my old answer</Text>
+                    </TouchableOpacity>
+                  </View>
+                </>
+              )}
               <BotBubble live>
                 <Text style={styles.botText}>{current.ask(ctx, draft)}</Text>
                 {current.hint && <Text style={styles.botFine}>{current.hint}</Text>}
@@ -472,7 +539,7 @@ export function CarbonAssessmentScreen({ navigation }: any) {
           <Text style={styles.headerCount}>{inProgress ? `${stepNo} of ${TOTAL}` : ''}</Text>
         </View>
         {/* One icon per topic: done (tick), current (highlighted), still to come */}
-        <TopicStepper answered={phase === 'result' ? CARBON_CATEGORY_ORDER : answered} current={inProgress ? category : null} />
+        <TopicStepper answered={phase === 'result' ? CARBON_CATEGORY_ORDER : done} current={inProgress ? category : null} />
       </LinearGradient>
 
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -582,6 +649,18 @@ export function CarbonAssessmentScreen({ navigation }: any) {
           {!editing && renderDrafted()}
           {!editing && renderCurrent()}
 
+          {/* All answered: review, then create the report (KAR-633). */}
+          {readyToFinish && (
+            <>
+              <BotBubble live>
+                <Text style={styles.botText}>That's everything! Check your answers above and tap Change on any of them if you need to. When you're happy, tap below to see your footprint.</Text>
+              </BotBubble>
+              <TouchableOpacity style={[styles.primaryBtn, { alignSelf: 'stretch' }]} onPress={finish} activeOpacity={0.8} accessibilityRole="button">
+                <Text style={styles.primaryBtnText}>See my footprint</Text>
+              </TouchableOpacity>
+            </>
+          )}
+
 
 
 
@@ -665,8 +744,28 @@ export function CarbonAssessmentScreen({ navigation }: any) {
                 {inputError ?? 'Listening… tap the mic again to stop.'}
               </Text>
             )}
+            {live.length > 0 && (
+              <View style={styles.liveRow} accessibilityLabel="Suggestions">
+                <Text style={styles.liveLabel}>Did you mean:</Text>
+                {live.map((o) => (
+                  <TouchableOpacity
+                    key={`live-${String(o.value)}`}
+                    style={[styles.chip, styles.liveChip]}
+                    onPress={() => { refocusRef.current = true; answerField(current, o.value, o.label); }}
+                    activeOpacity={0.8}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Answer ${o.label}`}
+                  >
+                    <Text style={styles.chipText}>{o.label}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
             <View style={styles.composerRow}>
               <TextInput
+                ref={inputRef}
+                // Keep the cursor in the box after Enter (web drops it by default).
+                blurOnSubmit={false}
                 style={styles.input}
                 placeholder={current.number ? `Or type a number (${current.number.unit})…` : 'Or type in your own words…'}
                 placeholderTextColor={colors.textFaint}
@@ -675,7 +774,7 @@ export function CarbonAssessmentScreen({ navigation }: any) {
                 onSubmitEditing={sendText}
                 returnKeyType="send"
                 keyboardType={current.number && Platform.OS !== 'web' ? 'decimal-pad' : 'default'}
-                maxLength={120}
+                maxLength={typingRules(current).maxChars}
                 accessibilityLabel={`Your answer to: ${current.ask(ctx, draft)}`}
               />
               {SpeechRecognition && (
@@ -708,15 +807,19 @@ export function CarbonAssessmentScreen({ navigation }: any) {
   );
 }
 
+// Widest the chat gets on a big screen (KAR-649): wide enough for Earth Buddy's messages
+// to read comfortably on desktop, not edge to edge. Phones and tablets use their full width.
+const CHAT_WIDTH = 960;
+
 const useStyles = makeStyles((c) => ({
   container: { flex: 1, backgroundColor: c.bg },
   headerBg: { borderBottomLeftRadius: 24, borderBottomRightRadius: 24, paddingBottom: 16 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 12, paddingBottom: 12, maxWidth: 800, width: '100%', alignSelf: 'center' },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 12, paddingBottom: 12, maxWidth: CHAT_WIDTH, width: '100%', alignSelf: 'center' },
   headerTitle: { fontSize: 17, fontWeight: '800', color: 'white' },
   headerCount: { width: 56, textAlign: 'right', fontSize: 12, fontWeight: '700', color: 'rgba(255,255,255,0.8)' },
   closeBtn: { width: 42, height: 42, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.25)', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)' },
 
-  thread: { padding: 16, paddingBottom: 24, gap: 10, maxWidth: 640, width: '100%', alignSelf: 'center' },
+  thread: { padding: 16, paddingBottom: 24, gap: 10, maxWidth: CHAT_WIDTH, width: '100%', alignSelf: 'center' },
   botRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, maxWidth: '90%' },
   hello: { alignItems: 'center', paddingTop: 4, paddingBottom: 6, gap: 2 },
   helloName: { fontSize: 18, fontWeight: '900', color: c.text, marginTop: 6 },
@@ -771,11 +874,14 @@ const useStyles = makeStyles((c) => ({
   sourceText: { fontSize: 12, fontWeight: '700', color: c.text },
 
   composer: { backgroundColor: c.surface, borderTopWidth: 1, borderTopColor: c.border, paddingHorizontal: 12, paddingTop: 10, paddingBottom: Platform.OS === 'ios' ? 28 : 12 },
-  composerRow: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: 640, width: '100%', alignSelf: 'center' },
+  composerRow: { flexDirection: 'row', alignItems: 'center', gap: 8, maxWidth: CHAT_WIDTH, width: '100%', alignSelf: 'center' },
   input: { flex: 1, minHeight: 44, borderRadius: 100, backgroundColor: c.inputBg, borderWidth: 1, borderColor: c.border, paddingHorizontal: 16, fontSize: 14, color: c.text },
   roundBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: '#86efac', backgroundColor: c.surface },
   roundBtnLive: { backgroundColor: '#e11d48', borderColor: '#e11d48' },
   sendBtn: { backgroundColor: '#16a34a', borderColor: '#16a34a' },
   sendBtnOff: { backgroundColor: '#9cccb0', borderColor: '#9cccb0' },
+  liveRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, maxWidth: CHAT_WIDTH, width: '100%', alignSelf: 'center', marginBottom: 8 },
+  liveLabel: { fontSize: 12, fontWeight: '700', color: c.textMuted },
+  liveChip: { minHeight: 34, paddingVertical: 6, paddingHorizontal: 12 },
   voiceHint: { fontSize: 12, fontWeight: '600', color: c.textMuted, textAlign: 'center', marginBottom: 8 },
 }));

@@ -243,6 +243,19 @@ export function LoginScreen({ navigation }: any) {
     return () => clearTimeout(t);
   }, [step]);
 
+  // Set just before we leave Login after a successful sign-in, so the back-step
+  // guard below lets that exit through (KAR-590).
+  const leavingAfterLoginRef = useRef(false);
+
+  // After a successful sign-in: open the screen they were heading to (e.g. My carbon
+  // footprint from the landing page's "Calculate my footprint" button), otherwise the
+  // home tabs. Either way Login is swapped out, not left behind, so the browser's
+  // Back button skips it.
+  const goAfterLogin = () => {
+    leavingAfterLoginRef.current = true;
+    if (!consumePendingDeepLink(navigation)) navigation.replace('App');
+  };
+
   // This whole flow (Welcome/email entry → login/signup → OTP → ...) lives in one
   // screen driven by local `step` state, not separate navigator routes — so the
   // browser/hardware back button has no history entry for "Welcome" and would pop
@@ -257,6 +270,8 @@ export function LoginScreen({ navigation }: any) {
       reset_password: 'login',
     };
     const sub = navigation.addListener('beforeRemove', (e: any) => {
+      // Leaving after a successful sign-in (see goAfterLogin) must never be held back.
+      if (leavingAfterLoginRef.current) return;
       // Let our own forward navigation through — replace('App') after a
       // successful login dispatches REPLACE/NAVIGATE and MUST NOT be cancelled,
       // or a valid login bounces back to the email step. Everything else
@@ -402,10 +417,7 @@ export function LoginScreen({ navigation }: any) {
     try {
       await authService.googleLogin(idToken);
       reconnect();
-      navigation.replace('App');
-      // If they arrived from a protected email/share link while logged out, send
-      // them on to it now (e.g. the specific booking's tracking page).
-      consumePendingDeepLink(navigation);
+      goAfterLogin();
     } catch (error: any) {
       // Dev builds show the underlying reason (e.g. "Network Error", "No token received")
       // instead of the generic message, so a failed sign-in can be diagnosed.
@@ -422,8 +434,7 @@ export function LoginScreen({ navigation }: any) {
     try {
       await authService.appleLogin(identityToken, fullName);
       reconnect();
-      navigation.replace('App');
-      consumePendingDeepLink(navigation);
+      goAfterLogin();
     } catch (error: any) {
       showAlert('Apple sign-in failed', error?.response?.data?.message || 'Please try again.');
     } finally {
@@ -536,10 +547,7 @@ export function LoginScreen({ navigation }: any) {
     try {
       await authService.facebookLogin(accessToken);
       reconnect();
-      navigation.replace('App');
-      // If they arrived from a protected email/share link while logged out, send
-      // them on to it now (e.g. the specific booking's tracking page).
-      consumePendingDeepLink(navigation);
+      goAfterLogin();
     } catch (error: any) {
       const isNetworkError = !error?.response;
       showAlert(
@@ -806,10 +814,7 @@ export function LoginScreen({ navigation }: any) {
     try {
       await authService.login(identifier, password);
       reconnect();
-      navigation.replace('App');
-      // If they arrived from a protected email/share link while logged out, send
-      // them on to it now (e.g. the specific booking's tracking page).
-      consumePendingDeepLink(navigation);
+      goAfterLogin();
     } catch (error: any) {
       const status = error?.response?.status;
       const isNetworkError = !error?.response;

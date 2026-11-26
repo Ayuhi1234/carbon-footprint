@@ -1,27 +1,43 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StatusBar, ActivityIndicator, Platform } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { ChevronLeft, LineChart, TrendingDown, TrendingUp, History, Clock, Share2 } from 'lucide-react-native';
+import { ChevronLeft, LineChart, TrendingDown, TrendingUp, Minus, History, Clock, Share2 } from 'lucide-react-native';
 import { WebFooter } from '../components/shared/WebFooter';
 import { useTheme, makeStyles } from '../theme';
 import { carbonService, CarbonResult } from '../services/carbon';
 import { formatKg, formatAssessed, chartDateLines } from '../utils/carbon';
 import { ShareSheet } from '../components/carbon/ShareSheet';
+import { EmptyValue } from '../components/carbon/CarbonVisuals';
 
 // Percentage change between two stored results — display only; the results
 // themselves are calculated and stored by the backend and never edited here.
-const pctChange = (current: number, previous: number) => (previous > 0 ? Math.round(((current - previous) / previous) * 100) : null);
+// Not rounded here, so the arrow always follows the real change (KAR-650): a 0.4%
+// rise must not round to 0 and show a "lower" arrow.
+const pctChange = (current: number, previous: number) => (previous > 0 ? ((current - previous) / previous) * 100 : null);
 
+// "12%", or "<1%" for a real change too small to show as a whole number.
+const pctLabel = (pct: number) => (Math.abs(pct) < 1 ? '<1%' : `${Math.round(Math.abs(pct))}%`);
+
+// Lower: green down arrow. Higher: red up arrow. Exactly the same: grey "No change", no arrow.
 function ChangeText({ pct, light }: { pct: number | null; light?: boolean }) {
   const { colors } = useTheme();
   if (pct === null) return null;
-  const down = pct <= 0;
+  if (pct === 0) {
+    const color = light ? 'white' : colors.textMuted;
+    return (
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+        <Minus size={13} color={color} />
+        <Text style={{ color, fontSize: 12, fontWeight: '800' }}>No change</Text>
+      </View>
+    );
+  }
+  const down = pct < 0;
   const color = light ? 'white' : down ? colors.success : colors.danger;
   const Icon = down ? TrendingDown : TrendingUp;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
       <Icon size={13} color={color} />
-      <Text style={{ color, fontSize: 12, fontWeight: '800' }}>{pct === 0 ? 'No change' : `${Math.abs(pct)}% ${down ? 'lower' : 'higher'}`}</Text>
+      <Text style={{ color, fontSize: 12, fontWeight: '800' }}>{`${pctLabel(pct)} ${down ? 'lower' : 'higher'}`}</Text>
     </View>
   );
 }
@@ -93,7 +109,7 @@ export function CarbonJourneyScreen({ navigation }: any) {
             <View style={styles.bigRow}>
               <LineChart size={40} color="#86efac" />
               <View>
-                <Text style={styles.bigValue}>{current ? formatKg(current.totalKgCO2ePerMonth) : '—'}</Text>
+                {current ? <Text style={styles.bigValue}>{formatKg(current.totalKgCO2ePerMonth)}</Text> : <EmptyValue />}
                 <Text style={styles.unitTag}>kg CO₂e / month</Text>
               </View>
             </View>
@@ -103,13 +119,13 @@ export function CarbonJourneyScreen({ navigation }: any) {
             <View style={styles.colsRow}>
               <View style={styles.col}>
                 <Text style={styles.colLabel}>Previous</Text>
-                <Text style={styles.colValue}>{previous ? `${formatKg(previous.totalKgCO2ePerMonth)} kg` : '—'}</Text>
+                {previous ? <Text style={styles.colValue}>{`${formatKg(previous.totalKgCO2ePerMonth)} kg`}</Text> : <EmptyValue size="small" />}
                 <Text style={styles.colSub}>{previous ? formatAssessed(previous) : 'No earlier result'}</Text>
               </View>
               <View style={styles.colDivider} />
               <View style={styles.col}>
                 <Text style={styles.colLabel}>Since your first</Text>
-                <Text style={styles.colValue}>{vsFirst !== null ? `${vsFirst > 0 ? '+' : ''}${vsFirst}%` : '—'}</Text>
+                {vsFirst !== null ? <Text style={styles.colValue}>{vsFirst === 0 ? '0%' : `${vsFirst > 0 ? '+' : '-'}${pctLabel(vsFirst)}`}</Text> : <EmptyValue size="small" />}
                 <Text style={styles.colSub}>{first && first !== current ? `First on ${formatAssessed(first)}` : `${assessments.length.toLocaleString()} ${assessments.length === 1 ? 'assessment' : 'assessments'}`}</Text>
               </View>
             </View>
@@ -172,7 +188,7 @@ export function CarbonJourneyScreen({ navigation }: any) {
             </View>
 
             {/* History — same rows as Wallet transactions. Records are read-only. */}
-            <View style={[styles.section, { marginBottom: 32 }]}>
+            <View style={styles.section}>
               <Text style={styles.sectionTitle}>All assessments</Text>
               <View style={styles.list}>
                 {assessments.map((a, i) => {
@@ -190,7 +206,8 @@ export function CarbonJourneyScreen({ navigation }: any) {
                           <Text style={styles.rowMeta}>{formatAssessed(a)}</Text>
                         </View>
                       </View>
-                      {older ? <ChangeText pct={pct} /> : <Text style={styles.firstTag}>First</Text>}
+                      {/* The first assessment has nothing to compare with: a plain dash (KAR-650). */}
+                      {older ? <ChangeText pct={pct} /> : <Text style={styles.firstTag} accessibilityLabel="First assessment, nothing to compare with">—</Text>}
                       <TouchableOpacity style={styles.shareBtn} onPress={() => setShareFor(a)} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={`Share this result from ${formatAssessed(a)}`} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
                         <Share2 size={16} color={colors.primary} />
                       </TouchableOpacity>
@@ -206,6 +223,8 @@ export function CarbonJourneyScreen({ navigation }: any) {
           </>
         )}
 
+        {/* Same space before the footer on every carbon screen, whatever section comes last (KAR-630). */}
+        <View style={{ height: Platform.OS === 'web' ? 48 : 32 }} />
         {Platform.OS === 'web' && <WebFooter />}
       </ScrollView>
 

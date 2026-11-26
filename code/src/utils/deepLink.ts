@@ -33,6 +33,9 @@ const PROTECTED_ROUTES: Record<string, string> = {
 };
 const PROTECTED = Object.keys(PROTECTED_ROUTES);
 
+// Routes that live inside the home tabs (the App route), not on the root stack.
+const TAB_ROUTES = new Set(['Dashboard', 'Orders', 'Wallet', 'Store']);
+
 // Capture as early as possible (before the router rewrites the URL). No-op unless
 // the current URL is a protected route on web.
 export function capturePendingDeepLink(): void {
@@ -76,8 +79,9 @@ export function hasPendingDeepLink(): boolean {
 }
 
 // After a successful login, send the user to the remembered deep link (once).
-// Returns true if it navigated. Route name comes from the path; query params
-// (e.g. ?bookingId=) become navigation params.
+// Returns true if it navigated; if it returns false the caller opens App itself.
+// Route name comes from the path; query params (e.g. ?bookingId=) become
+// navigation params.
 export function consumePendingDeepLink(navigation: any): boolean {
   if (!pendingUrl || !navigation) return false;
   const url = pendingUrl;
@@ -95,7 +99,30 @@ export function consumePendingDeepLink(navigation: any): boolean {
         if (k) params[decodeURIComponent(k)] = decodeURIComponent(v || '');
       });
     }
-    navigation.navigate(routeName, params);
+    // Home tabs (Wallet, Orders, ...) open inside the tab navigator.
+    if (TAB_ROUTES.has(routeName)) {
+      navigation.replace('App', { screen: routeName, params });
+      return true;
+    }
+    // Swap Login for [App, target] in one step, keeping the stack the same size.
+    // On web the browser then replaces the /login history entry instead of adding
+    // a new one, so Back from the target skips Login and returns to the page
+    // before it, e.g. the landing page (KAR-590). In-app back still goes to App.
+    const state = navigation.getState?.();
+    const index: number = typeof state?.index === 'number' ? state.index : 0;
+    const target = { name: routeName, params };
+    const routes = index > 0
+      ? [...state.routes.slice(0, index - 1), { name: 'App' }, target]
+      : [target];
+    // Pass the full stack state (stale: false, same key). A partial reset makes
+    // React Navigation rebuild the stack under a new key, and the browser's
+    // saved history entries (e.g. the landing page) point at the old key, so
+    // Back would change the URL but not the screen.
+    navigation.reset(
+      state
+        ? { ...state, stale: false, index: routes.length - 1, routes }
+        : { index: routes.length - 1, routes }
+    );
     return true;
   } catch (_) {
     return false;

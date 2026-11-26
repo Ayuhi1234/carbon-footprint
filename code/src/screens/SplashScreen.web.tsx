@@ -22,6 +22,7 @@ import { CoinShower } from '../components/shared/CoinShower';
 import { EarlyBirdPopup } from '../components/shared/EarlyBirdPopup';
 import { isLaunchDay } from '../utils/launchDay';
 import { getLocalDateStr } from '../utils/quizDate';
+import { CarbonInfoButton } from '../components/carbon/CarbonInfoButton';
 
 const { width: W } = Dimensions.get('window');
 const isMobile = W < 768;
@@ -476,21 +477,27 @@ export function SplashScreen({ navigation, route }: any) {
         <View style={[s.section, { backgroundColor: 'white' }]}>
           <View style={[s.container, isMobile && { paddingHorizontal: 20 }]}>
             <LinearGradient colors={['#052e16', '#166534', '#15803d']} style={[s.carbonTeaser, isMobile && { padding: 24 }]}>
+              {/* "What is a carbon footprint?" — works before login (KAR-586) */}
+              <CarbonInfoButton style={{ position: 'absolute', top: isMobile ? 12 : 16, right: isMobile ? 12 : 16, zIndex: 2 }} />
               <View style={{ flex: 1, minWidth: isMobile ? undefined : 320 }}>
                 <Text style={[s.sectionLabel, { color: '#86efac' }]}>NEW · CARBON FOOTPRINT</Text>
                 <Text style={[s.carbonTitle, isMobile && { fontSize: 26, lineHeight: 32 }]}>What's your carbon footprint?</Text>
                 <Text style={s.carbonText}>
-                  Tap through a 2-minute chat about how you travel, eat and live. See your footprint in kg CO₂e,
-                  where it comes from, and simple ways to cut it — then track it month by month.
+                  Answer a few quick questions about how you travel, eat and live. See your footprint in kg CO₂e,
+                  where it comes from, and simple ways to cut it.
                 </Text>
-                <TouchableOpacity
-                  style={[s.ctaPrimary, { alignSelf: 'flex-start', marginTop: 22 }]}
-                  onPress={() => { setPendingDeepLink('/CarbonFootprint'); navigation.navigate('Login'); }}
-                  accessibilityRole="button"
-                >
-                  <Text style={s.ctaPrimaryText}>Calculate my footprint</Text>
-                </TouchableOpacity>
-                <Text style={s.carbonFine}>Free. Log in or sign up to save your results and see how they change each month.</Text>
+                {/* Same gentle pulse as "Start your journey" (KAR-585). */}
+                <Animated.View style={{ alignSelf: 'flex-start', marginTop: 22, transform: [{ scale: ctaScale }] }}>
+                  <TouchableOpacity
+                    style={s.ctaPrimary}
+                    onPress={() => { setPendingDeepLink('/CarbonFootprint'); navigation.navigate('Login'); }}
+                    accessibilityRole="button"
+                  >
+                    <Text style={s.ctaPrimaryText}>Calculate my footprint</Text>
+                    <ArrowRight size={18} color="#052e16" />
+                  </TouchableOpacity>
+                </Animated.View>
+                <Text style={s.carbonFine}>Free. Log in or sign up to save your footprint, track your progress monthly, and earn KarmaCoins & XP for greener actions.</Text>
               </View>
               {!isMobile && (
                 <View style={s.carbonStat}>

@@ -9,6 +9,22 @@ import { CARBON_CATEGORIES, formatKg } from '../../utils/carbon';
 // Small, dependency-free visuals shared by the carbon screens. Numbers shown here
 // always come from the backend; these components only animate and draw them.
 
+// Shown instead of a number when there is no result yet (KAR-607): a thin, light
+// dashed line. The bold "—" in the big number font looked like a thick bar. It
+// takes the same height as the number it stands in for, so nothing around it moves.
+// Drawn as small dashes so it looks the same on web, iOS and Android.
+// color and height can be set for light cards (e.g. the Insights tiles).
+export function EmptyValue({ size = 'big', color = 'rgba(255,255,255,0.55)', height }: { size?: 'big' | 'small'; color?: string; height?: number }) {
+  const big = size === 'big';
+  return (
+    <View style={{ height: height ?? (big ? 53 : 27), flexDirection: 'row', alignItems: 'center', gap: big ? 5 : 3 }} accessible accessibilityLabel="No value yet">
+      {[0, 1, 2, 3, 4].map((i) => (
+        <View key={i} style={{ width: big ? 8 : 5, height: 2, borderRadius: 1, backgroundColor: color }} />
+      ))}
+    </View>
+  );
+}
+
 // Counts a number up from 0 when it first appears or changes (~0.9 s, ease-out).
 // Shows the final value straight away when the user has asked for reduced motion.
 export function useCountUp(value: number, duration = 900) {
@@ -149,7 +165,7 @@ const useStyles = makeStyles((c) => ({
   donutValue: { fontSize: 28, fontWeight: '900', color: c.text, letterSpacing: -0.5 },
   donutUnit: { fontSize: 11.5, fontWeight: '700', color: c.textMuted },
 
-  stepper: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, maxWidth: 800, width: '100%', alignSelf: 'center' },
+  stepper: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, maxWidth: 960, width: '100%', alignSelf: 'center' },
   stepLine: { flex: 1, height: 2, backgroundColor: 'rgba(255,255,255,0.18)', marginHorizontal: 4 },
   stepLineOn: { backgroundColor: '#86efac' },
   stepDot: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.12)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)' },

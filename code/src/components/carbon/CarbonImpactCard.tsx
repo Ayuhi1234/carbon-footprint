@@ -8,6 +8,7 @@ import { carbonService, CarbonResult } from '../../services/carbon';
 import { BAND_LABELS, formatKg } from '../../utils/carbon';
 import { EarthBuddy } from './EarthBuddy';
 import { useCountUp } from './CarbonVisuals';
+import { CarbonInfoButton } from './CarbonInfoButton';
 
 const CHECK_IN_DAYS = 30;
 const nativeDriver = Platform.OS !== 'web';
@@ -124,7 +125,11 @@ export function CarbonImpactCard({ onPress }: { onPress: () => void }) {
           }]}
         />
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={styles.eyebrow}>CARBON FOOTPRINT</Text>
+          {/* The (?) sits beside the label: Earth Buddy and his bubble use the top-right corner (KAR-586). */}
+          <View style={styles.eyebrowRow}>
+            <Text style={[styles.eyebrow, { marginBottom: 0 }]}>CARBON FOOTPRINT</Text>
+            <CarbonInfoButton size={16} color="#86efac" style={styles.infoBtn} />
+          </View>
           {latest ? (
             <>
               <View style={styles.valueRow}>
@@ -177,6 +182,8 @@ const useStyles = makeStyles(() => ({
   card: { flexDirection: 'row', alignItems: 'center', gap: 16, borderRadius: 22, paddingVertical: 22, paddingLeft: 24, paddingRight: 16, overflow: 'hidden', minHeight: 168 },
   cardCompact: { paddingVertical: 18, paddingLeft: 18, paddingRight: 8, minHeight: 150, gap: 8 },
   glow: { position: 'absolute', right: -60, top: -70, width: 240, height: 240, borderRadius: 120, backgroundColor: 'rgba(134,239,172,0.16)' },
+  eyebrowRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 },
+  infoBtn: { width: 26, height: 26, borderRadius: 13 },
   eyebrow: { color: '#86efac', fontSize: 11, fontWeight: '900', letterSpacing: 1.4, marginBottom: 6 },
   title: { color: 'white', fontSize: 24, lineHeight: 29, fontWeight: '900', letterSpacing: -0.4 },
   sub: { color: 'rgba(255,255,255,0.78)', fontSize: 13, lineHeight: 19, fontWeight: '600', marginTop: 6, maxWidth: 460 },

@@ -63,6 +63,9 @@ export interface ServerQuestionField {
   step?: number;
   options?: { value: string | boolean; label: string }[];
   quickOptions?: { value: number; label: string }[];
+  // Optional typing limits for this question's text box (KAR-625); the app has defaults.
+  minChars?: number;
+  maxChars?: number;
 }
 
 export interface ServerQuestion {

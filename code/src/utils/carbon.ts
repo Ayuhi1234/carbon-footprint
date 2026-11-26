@@ -146,7 +146,7 @@ export function buildCarbonShare(r: CarbonResult, reducedKg?: number | null, pas
     ...(red ? [past ? `🎉 That was ${red} kg less than the check before!` : `🎉 That's ${red} kg less than my last check!`] : []),
     ...(source ? [`My biggest source${past ? ' then' : ''}: ${source} ${sourceEmoji}`] : []),
     '',
-    'Think you can go lower? Take the 2-minute check 👇',
+    'Think you can go lower? Check your own footprint 👇',
   ].join('\n');
 
   // X: one line, well under 280 characters even for the longest numbers (the link counts as 23).
@@ -154,7 +154,7 @@ export function buildCarbonShare(r: CarbonResult, reducedKg?: number | null, pas
     + (red ? ` (${red} kg less than ${past ? 'the check before' : 'last time'} 🌱)` : '')
     + '.'
     + (source ? ` Biggest source: ${source}.` : '')
-    + " What's yours? Find out in 2 min on KarmaVer$e #CarbonFootprint #ClimateAction #ZeroWaste";
+    + " What's yours? Find out on KarmaVer$e #CarbonFootprint #ClimateAction #ZeroWaste";
 
   // Email: a subject line and a short letter that ends with the link.
   const details = `${kg} kg CO₂e a month`
@@ -168,8 +168,8 @@ export function buildCarbonShare(r: CarbonResult, reducedKg?: number | null, pas
     'Hi!',
     '',
     (past
-      ? `I've been tracking my carbon footprint with KarmaVer$e's 2-minute check. In ${when} it was ${details}`
-      : `I just took KarmaVer$e's 2-minute carbon check. My footprint is ${details}`)
+      ? `I've been tracking my carbon footprint on KarmaVer$e. In ${when} it was ${details}`
+      : `I just checked my carbon footprint on KarmaVer$e with a few quick questions. My footprint is ${details}`)
       + (source ? ` My biggest source ${past ? 'was' : 'is'} ${source}.` : ''),
     '',
     'It shows exactly where your footprint comes from and how to cut it. Think you can go lower? Try it here:',

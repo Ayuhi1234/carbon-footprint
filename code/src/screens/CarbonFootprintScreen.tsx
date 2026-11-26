@@ -9,10 +9,11 @@ import {
 } from '../services/carbon';
 import { CARBON_CATEGORIES, BAND_LABELS, formatKg, formatAssessed, formatPeriod, showCarbonError, formatShare } from '../utils/carbon';
 import { showAlert } from '../utils/alert';
-import { CarbonDonut, useCountUp } from '../components/carbon/CarbonVisuals';
+import { CarbonDonut, EmptyValue, useCountUp } from '../components/carbon/CarbonVisuals';
 import { EarthBuddy } from '../components/carbon/EarthBuddy';
 import { ShareSheet } from '../components/carbon/ShareSheet';
 import { DrivingComparison } from '../components/carbon/CarbonExplain';
+import { CarbonInfoButton } from '../components/carbon/CarbonInfoButton';
 
 // Results are monthly; after this many days the hub invites a fresh check-in.
 const CHECK_IN_DAYS = 30;
@@ -22,6 +23,16 @@ const GOAL_OPTIONS = [
   { percent: 10, meta: 'A steady push' },
   { percent: 20, meta: 'A big stretch' },
 ];
+
+// "48%", or "<1%" for a very small share (KAR-651).
+const shortShare = (kg: number, total: number) => {
+  const s = formatShare(kg, total);
+  return s === 'under 1%' ? '<1%' : s;
+};
+
+// The key insight under the breakdown: the biggest source, its share and the app's tip for it.
+const insightText = (key: CarbonCategoryKey, share: string) =>
+  `${CARBON_CATEGORIES[key].label} ${key === 'flights' ? 'contribute' : 'contributes'} the most to your footprint (${share}). ${CARBON_CATEGORIES[key].tip.body}`;
 
 // Layout, cards, banner and action row deliberately mirror WalletScreen.
 export function CarbonFootprintScreen({ navigation }: any) {
@@ -120,7 +131,6 @@ export function CarbonFootprintScreen({ navigation }: any) {
         .map((key) => ({ key, kg: latest.breakdown?.[key] }))
         .filter((r): r is { key: CarbonCategoryKey; kg: number } => typeof r.kg === 'number')
     : [];
-  const maxKg = Math.max(0, ...rows.map((r) => r.kg));
   const total = latest?.totalKgCO2ePerMonth ?? 0;
   const top = rows.reduce<(typeof rows)[number] | null>((best, r) => (r.kg > (best?.kg ?? 0) ? r : best), null);
   // The backend's tips aren't tied to a category, so one never goes under a
@@ -165,6 +175,8 @@ export function CarbonFootprintScreen({ navigation }: any) {
               </TouchableOpacity>
               <Text style={styles.headerTitle} numberOfLines={2} accessibilityRole="header">My carbon footprint</Text>
             </View>
+            {/* "What is a carbon footprint?" (KAR-586) */}
+            <CarbonInfoButton size={22} style={styles.iconBtn} />
           </View>
 
           {/* Glass card */}
@@ -182,7 +194,7 @@ export function CarbonFootprintScreen({ navigation }: any) {
             </View>
             <View style={styles.bigRow} accessible accessibilityLabel={latest ? `${formatKg(total)} kilograms CO2e per month` : 'Not calculated yet'}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.bigValue}>{latest ? formatKg(Math.round(shownTotal * 10) / 10) : '—'}</Text>
+                {latest ? <Text style={styles.bigValue}>{formatKg(Math.round(shownTotal * 10) / 10)}</Text> : <EmptyValue />}
                 <Text style={styles.unitTag} numberOfLines={2}>{latest ? `kg CO₂e / month${band ? ` · ${band.label}` : ''}` : 'Not calculated yet'}</Text>
               </View>
               <EarthBuddy size={88} wave cheer />
@@ -219,7 +231,7 @@ export function CarbonFootprintScreen({ navigation }: any) {
                   <LineChart size={13} color="#fcd34d" />
                   <Text style={styles.colLabel}>All-time average</Text>
                 </View>
-                <Text style={styles.colValue}>{summary ? `${formatKg(summary.averageKgCO2ePerMonth)} kg` : '—'}</Text>
+                {summary ? <Text style={styles.colValue}>{`${formatKg(summary.averageKgCO2ePerMonth)} kg`}</Text> : <EmptyValue size="small" />}
                 <Text style={styles.colSub}>
                   {summary ? `per month · ${summary.totalAssessments.toLocaleString()} ${summary.totalAssessments === 1 ? 'assessment' : 'assessments'}` : 'No assessments yet'}
                 </Text>
@@ -230,7 +242,7 @@ export function CarbonFootprintScreen({ navigation }: any) {
                   <Award size={13} color="#86efac" />
                   <Text style={styles.colLabel}>Lowest</Text>
                 </View>
-                <Text style={styles.colValue}>{summary ? `${formatKg(summary.bestKgCO2ePerMonth)} kg` : '—'}</Text>
+                {summary ? <Text style={styles.colValue}>{`${formatKg(summary.bestKgCO2ePerMonth)} kg`}</Text> : <EmptyValue size="small" />}
                 <Text style={styles.colSub}>your lowest so far</Text>
               </View>
             </View>
@@ -322,12 +334,12 @@ export function CarbonFootprintScreen({ navigation }: any) {
         )}
 
         {/* Breakdown, or the calculate CTA when there is no result yet */}
-        <View style={[styles.section, { marginBottom: 32 }]}>
+        <View style={styles.section}>
           <View style={styles.sectionHeaderRow}>
             <Text style={styles.sectionTitle}>Where it comes from</Text>
             {latest && (
               <TouchableOpacity style={styles.linkBtn} onPress={startAssessment} activeOpacity={0.8} accessibilityRole="button">
-                <Text style={styles.linkText}>Calculate again</Text>
+                <Text style={styles.linkText}>Recalculate footprint</Text>
                 <ChevronRight size={14} color={colors.primary} />
               </TouchableOpacity>
             )}
@@ -359,39 +371,58 @@ export function CarbonFootprintScreen({ navigation }: any) {
             </View>
           ) : (
             <View style={styles.list}>
-              <View style={styles.donutCard}>
-                <CarbonDonut breakdown={latest.breakdown ?? {}} total={total} />
-                <View style={styles.legend}>
-                  {[...rows].sort((a, b) => b.kg - a.kg).map((r) => (
-                    <View key={r.key} style={styles.legendRow}>
-                      <View style={[styles.legendDot, { backgroundColor: CARBON_CATEGORIES[r.key].color }]} />
-                      <Text style={styles.legendLabel} numberOfLines={1}>{CARBON_CATEGORIES[r.key].label}</Text>
-                      <Text style={styles.legendPct}>{formatShare(r.kg, total)}</Text>
-                    </View>
-                  ))}
-                </View>
-              </View>
-              {rows.map((r) => {
-                const cat = CARBON_CATEGORIES[r.key];
-                const isTop = r.key === top?.key;
-                const share = formatShare(r.kg, total);
-                const width = maxKg > 0 ? `${Math.max((r.kg / maxKg) * 100, r.kg > 0 ? 4 : 0)}%` : '0%';
-                return (
-                  <View key={r.key} style={styles.rowCard} accessible accessibilityLabel={`${cat.label}, ${formatKg(r.kg)} kilograms CO2e, ${share.replace('%', ' percent')}`}>
-                    <View style={[styles.iconTile, { backgroundColor: tint(cat.bg) }]}>
-                      <cat.Icon size={20} color={cat.color} />
-                    </View>
-                    <View style={styles.rowContent}>
-                      <Text style={styles.rowTitle}>{cat.label}</Text>
-                      <View style={styles.barTrack}>
-                        <View style={[styles.barFill, { width: width as any, backgroundColor: cat.color }]} />
-                      </View>
-                      <Text style={styles.rowMeta}>{isTop ? `Biggest source · ${share} of your footprint` : `${share} of your footprint`}</Text>
-                    </View>
-                    <Text style={[styles.rowValue, { color: isTop ? '#e11d48' : isDark ? '#d97706' : '#b45309' }]}>{formatKg(r.kg)} kg</Text>
+              {/* One card like the design (KAR-651): donut with the total, a table of
+                  categories (bar, share, kg CO₂e), and a key insight for the biggest source. */}
+              <View style={styles.breakdownCard}>
+                <View style={styles.breakdownTop}>
+                  <View style={styles.donutWrap}>
+                    <CarbonDonut breakdown={latest.breakdown ?? {}} total={total} size={200} />
                   </View>
-                );
-              })}
+                  <View style={styles.table}>
+                    <View style={styles.tableHead}>
+                      <Text style={[styles.th, { flex: 1 }]}>Category</Text>
+                      <Text style={[styles.th, styles.colShare]}>Share</Text>
+                      <View style={[styles.colKg, styles.thKgRow]}>
+                        <Text style={styles.th}>Emissions</Text>
+                        {/* What CO₂e means: the same pop-up as the (?) icon (KAR-586) */}
+                        <CarbonInfoButton size={15} color={colors.textMuted} style={styles.thInfo} />
+                      </View>
+                    </View>
+                    {[...rows].sort((a, b) => b.kg - a.kg).map((r) => {
+                      const cat = CARBON_CATEGORIES[r.key];
+                      const share = shortShare(r.kg, total);
+                      // Bar length is the category's share of the whole footprint.
+                      const width = total > 0 ? `${Math.max((r.kg / total) * 100, r.kg > 0 ? 2 : 0)}%` : '0%';
+                      return (
+                        <View key={r.key} style={styles.tr} accessible accessibilityLabel={`${cat.label}, ${share.replace('<', 'under ').replace('%', ' percent')}, ${formatKg(r.kg)} kilograms CO2e a month`}>
+                          <View style={[styles.catIcon, { backgroundColor: cat.color }]}>
+                            <cat.Icon size={16} color="white" />
+                          </View>
+                          <Text style={styles.catLabel} numberOfLines={1}>{cat.label}</Text>
+                          <View style={styles.tBarTrack}>
+                            <View style={[styles.tBarFill, { width: width as any, backgroundColor: cat.color }]} />
+                          </View>
+                          <Text style={[styles.td, styles.colShare]}>{share}</Text>
+                          <Text style={[styles.tdKg, styles.colKg]}>{formatKg(r.kg)} kg CO₂e</Text>
+                        </View>
+                      );
+                    })}
+                  </View>
+                </View>
+                {top && (
+                  <View style={styles.insight} accessible accessibilityLabel={`Key insight. ${insightText(top.key, shortShare(top.kg, total))}`}>
+                    <View style={styles.insightIcon}><Leaf size={18} color="white" /></View>
+                    <Text style={styles.insightTitle}>Key insight</Text>
+                    <View style={styles.insightDivider} />
+                    <Text style={styles.insightText}>
+                      <Text style={styles.insightStrong}>{CARBON_CATEGORIES[top.key].label}</Text>
+                      {` ${top.key === 'flights' ? 'contribute' : 'contributes'} the most to your footprint (`}
+                      <Text style={styles.insightStrong}>{shortShare(top.kg, total)}</Text>
+                      {`). ${CARBON_CATEGORIES[top.key].tip.body}`}
+                    </Text>
+                  </View>
+                )}
+              </View>
               <TouchableOpacity
                 style={styles.emailBtn}
                 onPress={emailReport}
@@ -411,6 +442,8 @@ export function CarbonFootprintScreen({ navigation }: any) {
           )}
         </View>
 
+        {/* Same space before the footer on every carbon screen, whatever section comes last (KAR-630). */}
+        <View style={{ height: Platform.OS === 'web' ? 48 : 32 }} />
         {Platform.OS === 'web' && <WebFooter />}
       </ScrollView>
 
@@ -420,7 +453,6 @@ export function CarbonFootprintScreen({ navigation }: any) {
       <Modal visible={goalSheet} transparent animationType="fade" onRequestClose={() => setGoalSheet(false)}>
         <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={() => setGoalSheet(false)}>
           <TouchableOpacity style={styles.sheet} activeOpacity={1}>
-            <View style={styles.sheetHandle} />
             <View style={styles.sheetTitleRow}>
               <Text style={[styles.sheetTitle, { marginBottom: 0 }]}>Set a monthly goal</Text>
               <TouchableOpacity onPress={() => setGoalSheet(false)} accessibilityRole="button" accessibilityLabel="Close" hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
@@ -526,6 +558,29 @@ const useStyles = makeStyles((c) => ({
   emptyHint: { color: c.textMuted, fontSize: 12, marginTop: 4, textAlign: 'center' },
 
   list: { gap: 10 },
+  breakdownCard: { padding: 18, backgroundColor: c.surface, borderRadius: 20, borderWidth: 1, borderColor: c.border, gap: 16 },
+  breakdownTop: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 20 },
+  donutWrap: { flexBasis: 220, flexGrow: 0, alignItems: 'center' },
+  table: { flexGrow: 1, flexBasis: 320, minWidth: 0, gap: 4 },
+  tableHead: { flexDirection: 'row', alignItems: 'center', backgroundColor: c.surfaceAlt, borderRadius: 10, paddingVertical: 8, paddingHorizontal: 10, marginBottom: 4 },
+  th: { fontSize: 12, fontWeight: '800', color: c.textMuted },
+  thKgRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 2 },
+  thInfo: { width: 22, height: 22, borderRadius: 11, backgroundColor: 'transparent' },
+  colShare: { width: 52, textAlign: 'right' },
+  colKg: { width: 118, textAlign: 'right' },
+  tr: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 7, paddingHorizontal: 10 },
+  catIcon: { width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  catLabel: { width: 100, fontSize: 14, fontWeight: '800', color: c.text },
+  tBarTrack: { flex: 1, minWidth: 24, height: 8, borderRadius: 4, backgroundColor: c.surfaceAlt, overflow: 'hidden' },
+  tBarFill: { height: 8, borderRadius: 4 },
+  td: { fontSize: 14, fontWeight: '800', color: c.text, fontVariant: ['tabular-nums'] },
+  tdKg: { fontSize: 13, fontWeight: '600', color: c.text, fontVariant: ['tabular-nums'] },
+  insight: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 12, padding: 14, borderRadius: 16, backgroundColor: c.primarySoft },
+  insightIcon: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#16a34a', alignItems: 'center', justifyContent: 'center' },
+  insightTitle: { fontSize: 15, fontWeight: '900', color: c.primary },
+  insightDivider: { width: 1, alignSelf: 'stretch', backgroundColor: c.border },
+  insightText: { flex: 1, minWidth: 200, fontSize: 14, lineHeight: 20, color: c.text, fontWeight: '600' },
+  insightStrong: { fontWeight: '900' },
   rowCard: { flexDirection: 'row', alignItems: 'center', padding: 14, backgroundColor: c.surface, borderRadius: 16, borderWidth: 1, borderColor: c.border, elevation: 2, shadowColor: c.shadow, shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8 },
   iconTile: { width: 42, height: 42, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   rowContent: { flex: 1, marginLeft: 12, marginRight: 10 },
@@ -547,12 +602,6 @@ const useStyles = makeStyles((c) => ({
   checkInDue: { backgroundColor: '#fcd34d' },
   checkInText: { color: 'white', fontSize: 12, fontWeight: '800' },
 
-  donutCard: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 20, padding: 18, backgroundColor: c.surface, borderRadius: 16, borderWidth: 1, borderColor: c.border },
-  legend: { flexGrow: 1, flexBasis: 160, maxWidth: 320, gap: 8 },
-  legendRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  legendDot: { width: 10, height: 10, borderRadius: 5 },
-  legendLabel: { flex: 1, fontSize: 13, fontWeight: '700', color: c.text },
-  legendPct: { fontSize: 13, fontWeight: '800', color: c.textMuted, fontVariant: ['tabular-nums'] },
 
   speech: { marginTop: 10, backgroundColor: 'rgba(255,255,255,0.95)', borderRadius: 14, paddingVertical: 9, paddingHorizontal: 13 },
   speechTail: { position: 'absolute', top: -6, right: 34, width: 12, height: 12, backgroundColor: 'rgba(255,255,255,0.95)', transform: [{ rotate: '45deg' }] },
@@ -571,7 +620,6 @@ const useStyles = makeStyles((c) => ({
     borderBottomLeftRadius: Platform.OS === 'web' ? 24 : 0, borderBottomRightRadius: Platform.OS === 'web' ? 24 : 0,
     padding: 22, paddingBottom: Platform.OS === 'web' ? 22 : 34, maxWidth: 560, width: '100%', alignSelf: 'center',
   },
-  sheetHandle: { width: 44, height: 5, borderRadius: 3, backgroundColor: c.border, alignSelf: 'center', marginBottom: 16 },
   sheetTitle: { fontSize: 18, fontWeight: '900', color: c.text, marginBottom: 4 },
   sheetTitleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
   sheetHint: { fontSize: 12.5, color: c.textMuted, fontWeight: '600', lineHeight: 18, marginTop: 6 },

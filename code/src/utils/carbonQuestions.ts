@@ -24,6 +24,7 @@ export interface Field {
   hint?: string;
   options: QOption[];
   number?: { min: number; max: number; unit: string }; // allows a typed value
+  typing?: { minChars: number; maxChars: number }; // typed-answer length for this question (KAR-625)
   // Value to send without asking, when an earlier answer makes the question moot.
   auto?: (draft: Draft) => FieldValue | undefined;
 }
@@ -97,7 +98,7 @@ export const FIELDS: Field[] = [
   // ── Water ──
   {
     key: 'litersPerDay', category: 'water', ask: () => 'How much water do you use in a day?',
-    hint: 'A bucket bath is about 20 litres; a 10-minute shower about 90.',
+    hint: 'A bucket bath is about 20 L; a 10-minute shower about 90 L.',
     number: { min: 0, max: 5000, unit: 'litres' },
     options: [
       { label: 'Careful (~80 L)', value: 80 }, { label: 'Average (~135 L)', value: 135 },
@@ -155,6 +156,9 @@ export function applyServerQuestions(questions: ServerQuestion[]): boolean {
         hint: sf.hint,
         options: options.map((o) => ({ label: o.label, value: o.value })),
         number: isNumber ? { min: sf.min as number, max: sf.max as number, unit: sf.unit ?? '' } : undefined,
+        typing: typeof sf.minChars === 'number' && typeof sf.maxChars === 'number' && sf.maxChars >= sf.minChars
+          ? { minChars: sf.minChars, maxChars: sf.maxChars }
+          : undefined,
         auto: local.auto,
       });
     }
@@ -162,6 +166,23 @@ export function applyServerQuestions(questions: ServerQuestion[]): boolean {
   if (next.length !== bundled.size) return false;
   FIELDS.splice(0, FIELDS.length, ...next);
   return true;
+}
+
+// ── Typing rules per question (KAR-625) ──────────────────────────────────────
+// Each question has its own shortest and longest typed answer, not one limit for
+// the whole chat. The backend's question list can set them per question (minChars,
+// maxChars); otherwise: a number needs at least 1 character and at most 30 ("about
+// 20 litres a day"); a choice or yes/no needs at least 2 letters and at most 60.
+export function typingRules(field: Field): { minChars: number; maxChars: number } {
+  if (field.typing) return field.typing;
+  return field.number ? { minChars: 1, maxChars: 30 } : { minChars: 2, maxChars: 60 };
+}
+
+// Shown when a typed answer is shorter than this question allows, with its own options as examples.
+export function tooShortMessage(field: Field): string {
+  const examples = field.options.slice(0, 2).map((o) => `“${o.label}”`);
+  if (field.number) return `Please type a number, for example ${examples[0] ?? '“10”'}.`;
+  return `Please type a bit more, for example ${examples.join(' or ')}.`;
 }
 
 export const fieldsFor = (category: CarbonCategoryKey) => FIELDS.filter((f) => f.category === category);
@@ -408,6 +429,22 @@ export function matchOptions(field: Field, text: string): QOption[] {
   const best = Math.max(0, ...scored.map((x) => x.score));
   if (best === 0) return [];
   return scored.filter((x) => x.score === best).slice(0, 3).map((x) => x.o);
+}
+
+// Suggestions while typing (KAR-624): options with a word that starts with the
+// last word typed so far, from the first letter ("w" -> Walk or cycle, "bu" -> Bus,
+// "i take the bu" -> Bus). Only suggests; the user taps one to answer.
+export function prefixOptions(field: Field, text: string, max = 4): QOption[] {
+  if (field.number) return [];
+  const words = normalize(text).trim().split(' ').filter(Boolean);
+  const typed = words[words.length - 1];
+  if (!typed) return [];
+  const whole = words.join(' ');
+  return field.options.filter((o) => {
+    const terms = [o.label.replace(/\(.*?\)/g, ''), ...(KEYWORDS[`${field.key}:${String(o.value)}`] ?? [])]
+      .map((t) => normalize(t).trim());
+    return terms.some((t) => t.startsWith(whole) || t.split(' ').some((w) => w.startsWith(typed)));
+  }).slice(0, max);
 }
 
 // ── Answers that fit a different question ────────────────────────────────────
