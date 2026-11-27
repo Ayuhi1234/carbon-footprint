@@ -77,7 +77,9 @@ export function CarbonAssessmentScreen({ navigation }: any) {
   const [justChanged, setJustChanged] = useState<CarbonCategoryKey | null>(null); // for the "updated" message
   const [draft, setDraft] = useState<Draft>({}); // the current category, not sent yet
   // The answer taken back with "Change" in the topic being answered, so it can be kept (KAR-628).
-  const [undone, setUndone] = useState<{ fieldKey: string; value: FieldValue; label: string } | null>(null);
+  // rest: the answers after it in the same topic, taken back with it, so "Keep my old
+  // answer" can put the whole topic back as it was (KAR-701).
+  const [undone, setUndone] = useState<{ fieldKey: string; value: FieldValue; label: string; rest: Draft } | null>(null);
   const [input, setInput] = useState('');
   const [inputError, setInputError] = useState<string | null>(null);
   const [listening, setListening] = useState(false);
@@ -264,7 +266,15 @@ export function CarbonAssessmentScreen({ navigation }: any) {
     if (!category || busyRef.current) return;
     clearComposer();
     setUndone(null);
-    const next = { ...draft, [f.key]: { value, label } };
+    let next: Draft = { ...draft, [f.key]: { value, label } };
+    // A new answer to a changed question keeps the later answers that still apply,
+    // so they aren't asked again (KAR-701): changing short flights keeps long flights.
+    // A later question the new answer makes moot (e.g. distance after "Walk or cycle")
+    // is dropped as usual.
+    if (undone && undone.fieldKey === f.key) {
+      const stillAsked = new Set(fieldsToAsk(category, { ...next, ...undone.rest }).map((x) => x.key));
+      next = { ...next, ...Object.fromEntries(Object.entries(undone.rest).filter(([k]) => stillAsked.has(k))) };
+    }
     setDraft(next);
     if (!buildAnswer(category, next)) return;
     // The last topic finishes the assessment, so it waits for "See my footprint":
@@ -328,10 +338,30 @@ export function CarbonAssessmentScreen({ navigation }: any) {
     if (at < 0) return;
     const old = draft[key];
     const drop = drafted.slice(at).map((f) => f.key);
+    // The later answers are kept aside too: "Keep my old answer" brings all of them back,
+    // and a new answer keeps the ones that still apply (see answerField).
+    const rest: Draft = Object.fromEntries(drop.filter((k) => k !== key).map((k) => [k, draft[k]]));
     setDraft((d) => { const next = { ...d }; drop.forEach((k) => delete next[k]); return next; });
     clearComposer();
     // Remember it, so the question can offer "Keep my old answer" like a finished topic does.
-    setUndone(old ? { fieldKey: key, value: old.value, label: old.label } : null);
+    setUndone(old ? { fieldKey: key, value: old.value, label: old.label, rest } : null);
+  };
+
+  // "Keep my old answer" in the topic being answered: put back the tapped answer and
+  // every answer after it, exactly as before (KAR-701). Then carry on as if they had
+  // just been given: the topic is sent if it's complete, or, for the last topic, the
+  // "See my footprint" step shows again.
+  const keepOldAnswers = () => {
+    if (!undone || !category || busyRef.current) return;
+    const next: Draft = { ...draft, [undone.fieldKey]: { value: undone.value, label: undone.label }, ...undone.rest };
+    clearComposer();
+    setUndone(null);
+    setDraft(next);
+    if (!buildAnswer(category, next)) return;
+    if (category === CARBON_CATEGORY_ORDER[TOTAL - 1]) return;
+    const fields = fieldsToAsk(category, next);
+    const last = fields[fields.length - 1];
+    if (last) send(category, next, last);
   };
 
   // Answer a topic that was already sent again (before the last topic, which finishes
@@ -399,6 +429,11 @@ export function CarbonAssessmentScreen({ navigation }: any) {
   const done = editing ? answered.filter((c) => c !== editing.category) : answered;
   const fieldShare = toAsk.length ? drafted.length / toAsk.length : 0;
   const progressPct = phase === 'result' ? 100 : inProgress ? ((done.length + fieldShare) / TOTAL) * 100 : 0;
+  // The last topic isn't sent until "See my footprint", but once all its questions are
+  // answered it is complete: show its tick too (KAR-702). Changing one of its answers
+  // removes the tick again until it's answered.
+  const lastTopicAnswered = inProgress && !editing && lastIsFinal && !!category && !!buildAnswer(category, draft);
+  const ticked = lastTopicAnswered && category ? [...done, category] : done;
   const stepNo = Math.min(answered.length + 1, TOTAL);
   const top = result?.breakdown
     ? CARBON_CATEGORY_ORDER.reduce<{ key: CarbonCategoryKey; kg: number } | null>((best, key) => {
@@ -448,7 +483,7 @@ export function CarbonAssessmentScreen({ navigation }: any) {
                     <Text style={styles.botText}>Let's change this answer. Your other answers stay as they are.</Text>
                   </BotBubble>
                   <View style={styles.chips}>
-                    <TouchableOpacity style={styles.chip} onPress={() => answerField(current, undone.value, undone.label)} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={`Keep my old answer: ${undone.label}`}>
+                    <TouchableOpacity style={styles.chip} onPress={keepOldAnswers} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={`Keep my old answer: ${undone.label}`}>
                       <Text style={styles.chipText}>Keep my old answer</Text>
                     </TouchableOpacity>
                   </View>
@@ -539,7 +574,7 @@ export function CarbonAssessmentScreen({ navigation }: any) {
           <Text style={styles.headerCount}>{inProgress ? `${stepNo} of ${TOTAL}` : ''}</Text>
         </View>
         {/* One icon per topic: done (tick), current (highlighted), still to come */}
-        <TopicStepper answered={phase === 'result' ? CARBON_CATEGORY_ORDER : done} current={inProgress ? category : null} />
+        <TopicStepper answered={phase === 'result' ? CARBON_CATEGORY_ORDER : ticked} current={inProgress && !lastTopicAnswered ? category : null} />
       </LinearGradient>
 
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>

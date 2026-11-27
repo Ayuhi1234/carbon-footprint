@@ -1,41 +1,22 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { View, Text, TouchableOpacity } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useFocusEffect } from '@react-navigation/native';
 import { makeStyles } from '../../theme';
 import { PETROL_CAR_KG_PER_KM, KM_PER_MILE } from '../../utils/carbon';
 
 // "That's like driving about 73 km every day for a month in a petrol car." with a km | miles switch.
 // The total is per month, so the comparison is too: that many km every day, for a month.
-// The first time, the unit comes from the device's region (miles where roads use
-// miles); a tap changes it, and the choice is remembered on this device.
+// Always starts in km (KAR-704). A tap switches to miles for this screen only: the
+// choice isn't saved, so leaving and coming back, or recalculating, shows km again.
 type Unit = 'km' | 'mi';
-const STORAGE_KEY = 'carbon.distanceUnit';
-const MILES_REGIONS = ['US', 'GB', 'LR', 'MM'];
-
-function regionDefault(): Unit {
-  try {
-    const locale = Intl.DateTimeFormat().resolvedOptions().locale || '';
-    const region = locale.split(/[-_]/).find((part) => /^[A-Z]{2}$/.test(part));
-    return region && MILES_REGIONS.includes(region) ? 'mi' : 'km';
-  } catch {
-    return 'km';
-  }
-}
 
 export function DrivingComparison({ totalKgPerMonth, onDark }: { totalKgPerMonth: number; onDark?: boolean }) {
   const styles = useStyles();
-  const [unit, setUnit] = useState<Unit>(regionDefault);
-
-  useEffect(() => {
-    AsyncStorage.getItem(STORAGE_KEY)
-      .then((saved) => { if (saved === 'km' || saved === 'mi') setUnit(saved); })
-      .catch(() => {});
-  }, []);
-
-  const choose = (next: Unit) => {
-    setUnit(next);
-    AsyncStorage.setItem(STORAGE_KEY, next).catch(() => {});
-  };
+  const [unit, setUnit] = useState<Unit>('km');
+  const choose = (next: Unit) => setUnit(next);
+  // Back to km whenever the screen is shown again, e.g. returning from Insights,
+  // where the screen stays open underneath and would otherwise keep miles.
+  useFocusEffect(useCallback(() => { setUnit('km'); }, []));
 
   if (!(totalKgPerMonth > 0)) return null;
   // Monthly total → the same CO₂e as this many km in a petrol car, per day (30-day month, as the backend uses).
