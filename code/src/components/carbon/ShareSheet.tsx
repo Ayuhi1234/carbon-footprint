@@ -4,11 +4,16 @@ import { MessageCircle, Linkedin, Facebook, Twitter, Mail, Copy, Check, MoreHori
 import { useTheme, makeStyles } from '../../theme';
 import { CarbonResult } from '../../services/carbon';
 import { buildCarbonShare } from '../../utils/carbon';
+import { showAlert } from '../../utils/alert';
 
 // Share sheet for a carbon result: a preview of the message, then one-tap
 // targets (WhatsApp, X, LinkedIn, Facebook, Email), Copy message, and "More"
 // for the device's own share menu. Every action gives visible feedback, unlike
 // the browser's bare share call, which can fail or close silently on desktop.
+// Email on the website opens Gmail's "New message" page (KAR-782): a mailto: link
+// only works when the computer has an email program set up, and most people on a PC
+// use Gmail in the browser, so the link did nothing for them. Other email services
+// are still reachable through "More" (the device's own share menu).
 export function ShareSheet({ result, visible, onClose, reducedKg, past }: { result: CarbonResult | null; visible: boolean; onClose: () => void; reducedKg?: number | null; past?: boolean }) {
   const styles = useStyles();
   const { colors } = useTheme();
@@ -27,13 +32,25 @@ export function ShareSheet({ result, visible, onClose, reducedKg, past }: { resu
     { key: 'x', label: 'X', Icon: Twitter, color: '#0f172a', href: `https://twitter.com/intent/tweet?text=${encodeURIComponent(share.x)}&url=${encodeURIComponent(url)}` },
     { key: 'linkedin', label: 'LinkedIn', Icon: Linkedin, color: '#0A66C2', href: `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(url)}` },
     { key: 'facebook', label: 'Facebook', Icon: Facebook, color: '#1877F2', href: `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}` },
-    { key: 'email', label: 'Email', Icon: Mail, color: '#ea4335', href: `mailto:?subject=${encodeURIComponent(share.emailSubject)}&body=${encodeURIComponent(share.emailBody)}` },
+    { key: 'email', label: 'Email', Icon: Mail, color: '#ea4335', href: '' /* see openEmail */ },
   ];
+
+  const subject = encodeURIComponent(share.emailSubject);
+  const body = encodeURIComponent(share.emailBody);
+  const mailto = `mailto:?subject=${subject}&body=${body}`;
+  // Gmail's "New message" page, with the subject and message filled in.
+  const gmail = `https://mail.google.com/mail/?view=cm&fs=1&su=${subject}&body=${body}`;
+
+  // No email app on the phone (or the link was refused): say so instead of doing nothing.
+  const noEmailApp = () => showAlert('No email app found', 'Tap "Copy message" and paste it into any email or chat.');
 
   const open = (href: string) => {
     if (Platform.OS === 'web' && typeof window !== 'undefined' && !href.startsWith('mailto:')) window.open(href, '_blank', 'noopener');
-    else Linking.openURL(href).catch(() => {});
+    else Linking.openURL(href).catch(noEmailApp);
   };
+
+  // Website: Gmail in a new tab. Phone: the phone's mail app.
+  const openEmail = () => open(Platform.OS === 'web' ? gmail : mailto);
 
   const copy = async () => {
     try {
@@ -43,6 +60,7 @@ export function ShareSheet({ result, visible, onClose, reducedKg, past }: { resu
       setTimeout(() => setCopied(false), 2500);
     } catch { /* clipboard blocked: the message is still shown above to select */ }
   };
+  const CopyIcon = copied ? Check : Copy;
 
   const more = async () => {
     try {
@@ -60,12 +78,16 @@ export function ShareSheet({ result, visible, onClose, reducedKg, past }: { resu
             <TouchableOpacity onPress={onClose} accessibilityRole="button" accessibilityLabel="Close"><X size={22} color={colors.textMuted} /></TouchableOpacity>
           </View>
           <View style={styles.preview}>
+            {/* Small copy button on the message itself (KAR-782); shows a tick once copied. */}
+            <TouchableOpacity style={styles.previewCopy} onPress={copy} activeOpacity={0.7} hitSlop={8} accessibilityRole="button" accessibilityLabel={copied ? 'Message copied' : 'Copy message'}>
+              <CopyIcon size={16} color={colors.primary} />
+            </TouchableOpacity>
             <Text style={styles.previewText} selectable>{text}</Text>
             <Text style={styles.previewUrl} selectable numberOfLines={1}>{url}</Text>
           </View>
           <View style={styles.grid}>
             {targets.map((t) => (
-              <TouchableOpacity key={t.key} style={styles.target} onPress={() => open(t.href)} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={`Share on ${t.label}`}>
+              <TouchableOpacity key={t.key} style={styles.target} onPress={() => (t.key === 'email' ? openEmail() : open(t.href))} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={`Share on ${t.label}`}>
                 <View style={[styles.targetIcon, { backgroundColor: t.color }]}><t.Icon size={20} color="white" /></View>
                 <Text style={styles.targetLabel}>{t.label}</Text>
               </TouchableOpacity>
@@ -95,7 +117,8 @@ const useStyles = makeStyles((c) => ({
   },
   titleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   title: { fontSize: 18, fontWeight: '900', color: c.text },
-  preview: { backgroundColor: c.primarySoft, borderRadius: 14, padding: 14, gap: 6 },
+  preview: { backgroundColor: c.primarySoft, borderRadius: 14, padding: 14, paddingRight: 40, gap: 6 },
+  previewCopy: { position: 'absolute', top: 10, right: 10, zIndex: 1, width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: c.surface },
   previewText: { fontSize: 14, lineHeight: 20, fontWeight: '700', color: c.text },
   previewUrl: { fontSize: 12.5, fontWeight: '700', color: c.primary },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 14 },
