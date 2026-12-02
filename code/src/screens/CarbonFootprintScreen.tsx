@@ -83,16 +83,24 @@ export function CarbonFootprintScreen({ navigation }: any) {
   const shareResult = () => setShareOpen(true);
 
   // "Email me this report": the backend emails the latest result to the account's own address.
+  // The backend answers only after the mail server has accepted the email (KAR-783), so
+  // "sent" is shown only then; any failure shows the backend's reason instead.
   const [emailing, setEmailing] = useState(false);
   const emailReport = async () => {
     if (emailing) return;
     setEmailing(true);
     try {
       const { sentTo } = await carbonService.emailReport();
-      showAlert('Report on its way', sentTo ? `We've sent your report to ${sentTo}.` : "We've sent your report to your email.");
+      showAlert(
+        'Report sent',
+        `We've emailed your report to ${sentTo || 'your email'}. It can take a minute to arrive. If you can't see it, check your Spam or Promotions folder.`,
+      );
     } catch (error: any) {
+      const status = error?.response?.status;
       // The 3-per-hour limit replies with plain text, so give it its own message.
-      if (error?.response?.status === 429) showAlert("Couldn't email your report", 'You can email your report up to 3 times an hour. Please try again later.');
+      if (status === 429) showAlert("Couldn't email your report", 'You can email your report up to 3 times an hour. Please try again later.');
+      // No answer at all (no internet, or the server took too long): nothing was confirmed as sent.
+      else if (!error?.response) showAlert("Couldn't email your report", "We couldn't reach the server, so your report wasn't sent. Please check your internet and try again.");
       else showCarbonError("Couldn't email your report", error);
     } finally {
       setEmailing(false);

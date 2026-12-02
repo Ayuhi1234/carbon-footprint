@@ -246,8 +246,10 @@ export const carbonService = {
   },
 
   // Emails the latest result to the account's own address ("Email me my report").
-  // The backend queues the email and returns a hidden-style address, e.g. "an***@gmail.com".
-  // 404 = no completed assessment, 400 = no email on the account, 429 = 3 per hour limit.
+  // The backend sends the email before it answers (KAR-783) and returns a hidden-style
+  // address, e.g. "an***@gmail.com". 404 = no completed assessment, 400 = no email on the
+  // account, 429 = 3 per hour limit, 503 = email is switched off on the server,
+  // 502 = the mail server didn't accept the email. Each error has a message to show.
   emailReport: async (): Promise<{ sentTo?: string }> => {
     if (!CARBON_API_READY) return notReady();
     return unwrap(await api.post(`${BASE}/result/email`)) ?? {};
