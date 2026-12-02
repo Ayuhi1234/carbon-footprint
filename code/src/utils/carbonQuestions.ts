@@ -13,7 +13,8 @@ export interface UserContext {
 }
 
 export type FieldValue = string | number | boolean;
-export interface FieldAnswer { value: FieldValue; label: string }
+// updated: the answer was changed after it was first given, so the chat shows "✓ Updated" (KAR-786).
+export interface FieldAnswer { value: FieldValue; label: string; updated?: boolean }
 export type Draft = Record<string, FieldAnswer>;
 
 export interface QOption { label: string; value: FieldValue }

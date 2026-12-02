@@ -79,7 +79,7 @@ export function CarbonAssessmentScreen({ navigation }: any) {
   // The answer taken back with "Change" in the topic being answered, so it can be kept (KAR-628).
   // rest: the answers after it in the same topic, taken back with it, so "Keep my old
   // answer" can put the whole topic back as it was (KAR-701).
-  const [undone, setUndone] = useState<{ fieldKey: string; value: FieldValue; label: string; rest: Draft } | null>(null);
+  const [undone, setUndone] = useState<{ fieldKey: string; value: FieldValue; label: string; updated?: boolean; rest: Draft } | null>(null);
   const [input, setInput] = useState('');
   const [inputError, setInputError] = useState<string | null>(null);
   const [listening, setListening] = useState(false);
@@ -189,7 +189,7 @@ export function CarbonAssessmentScreen({ navigation }: any) {
     try {
       const res = await carbonService.submitAnswer(cat, answer);
       const changing = answered.includes(cat);
-      const entries: LoggedAnswer[] = fieldsToAsk(cat, next).map((field) => ({ field, label: next[field.key].label, value: next[field.key].value, updated: changing || undefined }));
+      const entries: LoggedAnswer[] = fieldsToAsk(cat, next).map((field) => ({ field, label: next[field.key].label, value: next[field.key].value, updated: changing || next[field.key].updated || undefined }));
       if (changing) {
         // A changed answer replaces the old one where it was; the chat carries on from where it was.
         setLog((l) => {
@@ -266,7 +266,11 @@ export function CarbonAssessmentScreen({ navigation }: any) {
     if (!category || busyRef.current) return;
     clearComposer();
     setUndone(null);
-    let next: Draft = { ...draft, [f.key]: { value, label } };
+    // A changed answer in the topic being answered gets "✓ Updated", like a changed answer
+    // in a finished topic (KAR-786). Picking the same answer again changes nothing.
+    const changedHere = !!undone && undone.fieldKey === f.key;
+    const updated = changedHere && (value !== undone!.value || !!undone!.updated);
+    let next: Draft = { ...draft, [f.key]: updated ? { value, label, updated: true } : { value, label } };
     // A new answer to a changed question keeps the later answers that still apply,
     // so they aren't asked again (KAR-701): changing short flights keeps long flights.
     // A later question the new answer makes moot (e.g. distance after "Walk or cycle")
@@ -344,7 +348,7 @@ export function CarbonAssessmentScreen({ navigation }: any) {
     setDraft((d) => { const next = { ...d }; drop.forEach((k) => delete next[k]); return next; });
     clearComposer();
     // Remember it, so the question can offer "Keep my old answer" like a finished topic does.
-    setUndone(old ? { fieldKey: key, value: old.value, label: old.label, rest } : null);
+    setUndone(old ? { fieldKey: key, value: old.value, label: old.label, updated: old.updated, rest } : null);
   };
 
   // "Keep my old answer" in the topic being answered: put back the tapped answer and
@@ -353,7 +357,7 @@ export function CarbonAssessmentScreen({ navigation }: any) {
   // "See my footprint" step shows again.
   const keepOldAnswers = () => {
     if (!undone || !category || busyRef.current) return;
-    const next: Draft = { ...draft, [undone.fieldKey]: { value: undone.value, label: undone.label }, ...undone.rest };
+    const next: Draft = { ...draft, [undone.fieldKey]: { value: undone.value, label: undone.label, updated: undone.updated }, ...undone.rest };
     clearComposer();
     setUndone(null);
     setDraft(next);
@@ -463,10 +467,15 @@ export function CarbonAssessmentScreen({ navigation }: any) {
               <BotBubble><Text style={styles.botText}>{f.ask(ctx, draft)}</Text></BotBubble>
               <View style={styles.userRow}>
                 <View style={styles.userBubble}><Text style={styles.userText}>{draft[f.key].label}</Text></View>
-                {phase === 'chat' && (
-                  <TouchableOpacity onPress={() => changeFrom(f.key)} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="Change this answer" style={styles.changeBtn}>
-                    <Text style={styles.changeText}>Change</Text>
-                  </TouchableOpacity>
+                {(draft[f.key].updated || phase === 'chat') && (
+                  <View style={styles.answerMeta}>
+                    {draft[f.key].updated && <Text style={styles.updatedText}>✓ Updated</Text>}
+                    {phase === 'chat' && (
+                      <TouchableOpacity onPress={() => changeFrom(f.key)} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel="Change this answer" style={styles.changeBtn}>
+                        <Text style={styles.changeText}>Change</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
                 )}
               </View>
             </React.Fragment>
