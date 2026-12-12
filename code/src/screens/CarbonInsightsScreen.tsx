@@ -147,10 +147,11 @@ function TrendChart({ points, goal }: { points: CarbonResult[]; goal: number | n
   );
 }
 
-// ── Where it comes from: horizontal bars, one hue; the biggest source emphasised ──
+// ── Where it comes from: horizontal bars, each category in its own colour (KAR-859) ──
+// The same colours as My Carbon Footprint and the rest of the carbon screens
+// (CARBON_CATEGORIES), so a category looks the same everywhere.
 function CategoryBars({ latest }: { latest: CarbonResult }) {
   const styles = useStyles();
-  const { colors } = useTheme();
   const rows = CARBON_CATEGORY_ORDER
     .map((key) => ({ key, kg: catKg(latest, key) }))
     .filter((r): r is { key: CarbonCategoryKey; kg: number } => typeof r.kg === 'number')
@@ -159,13 +160,13 @@ function CategoryBars({ latest }: { latest: CarbonResult }) {
   const total = latest.totalKgCO2ePerMonth;
   return (
     <View style={{ gap: 12 }}>
-      {rows.map((r, i) => {
+      {rows.map((r) => {
         const pct = total > 0 ? Math.round((r.kg / total) * 100) : 0;
         return (
           <View key={r.key} style={styles.barRow} accessible accessibilityLabel={`${CARBON_CATEGORIES[r.key].label}: ${formatKg(r.kg)} kilograms, ${pct} percent`}>
             <Text style={styles.barLabel} numberOfLines={1}>{CARBON_CATEGORIES[r.key].label}</Text>
             <View style={styles.barTrack}>
-              <View style={[styles.barFill, { width: `${max > 0 ? Math.max((r.kg / max) * 100, 2) : 0}%`, backgroundColor: colors.primary, opacity: i === 0 ? 1 : 0.45 }]} />
+              <View style={[styles.barFill, { width: `${max > 0 ? Math.max((r.kg / max) * 100, 2) : 0}%`, backgroundColor: CARBON_CATEGORIES[r.key].color }]} />
             </View>
             <Text style={styles.barValue}>{formatKg(r.kg)} kg <Text style={styles.barPct}>· {pct}%</Text></Text>
           </View>
@@ -406,7 +407,8 @@ export function CarbonInsightsScreen({ navigation }: any) {
                         <View key={p._id} style={styles.tr}>
                           <Text style={[styles.td, { flex: 1.4 }]}>{formatAssessed(p)}</Text>
                           <Text style={[styles.td, styles.num]}>{formatKg(p.totalKgCO2ePerMonth)}</Text>
-                          <Text style={[styles.td, styles.num]}>{pct === null ? '—' : `${pct > 0 ? '+' : ''}${pct}%`}</Text>
+                          {/* Green when the footprint went down, red when it went up; the dash and 0% stay neutral (KAR-861). */}
+                          <Text style={[styles.td, styles.num, pct ? { color: pct < 0 ? colors.success : colors.danger } : null]}>{pct === null ? '—' : `${pct > 0 ? '+' : ''}${pct}%`}</Text>
                         </View>
                       );
                     })}
