@@ -90,6 +90,8 @@ export function CarbonAssessmentScreen({ navigation }: any) {
   const [result, setResult] = useState<CarbonResult | null>(null);
   // Typed answer waiting for the user to confirm one of the suggested options.
   const [suggest, setSuggest] = useState<{ fieldKey: string; text: string; options: QOption[]; message?: string; prompt?: string } | null>(null);
+  // The question whose "6 or more" was tapped and now waits for the exact number (KAR-863).
+  const [exactFor, setExactFor] = useState<string | null>(null);
   // Celebration shown on the result card (first result, lower footprint, goal reached).
   const [milestone, setMilestone] = useState<{ emoji: string; title: string; body: string } | null>(null);
   const [reducedKg, setReducedKg] = useState<number | null>(null); // for the share message
@@ -128,7 +130,7 @@ export function CarbonAssessmentScreen({ navigation }: any) {
 
   const close = () => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('CarbonFootprint'));
 
-  const clearComposer = () => { setInput(''); setInputError(null); setSuggest(null); };
+  const clearComposer = () => { setInput(''); setInputError(null); setSuggest(null); setExactFor(null); };
 
   // Back to the start screen with an empty transcript.
   const resetToIntro = () => {
@@ -291,6 +293,20 @@ export function CarbonAssessmentScreen({ navigation }: any) {
     send(category, next, f);
   };
 
+  // A tapped option. "6 or more" on a question with an exact follow-up doesn't answer yet:
+  // Earth Buddy asks for the exact number and the text box takes it (KAR-863). Tapping any
+  // other option answers as usual, which also hides that follow-up.
+  const pickOption = (f: Field, o: QOption) => {
+    if (f.exact && typeof o.value === 'number' && o.value >= f.exact.min) {
+      if (!category || busyRef.current) return;
+      clearComposer();
+      setExactFor(f.key);
+      setTimeout(() => inputRef.current?.focus(), 50);
+      return;
+    }
+    answerField(f, o.value, o.label);
+  };
+
   // "See my footprint": send the last topic, which returns the result.
   const finish = () => {
     if (!category || busyRef.current || !buildAnswer(category, draft)) return;
@@ -305,6 +321,19 @@ export function CarbonAssessmentScreen({ navigation }: any) {
   const sendText = () => {
     if (!current) return;
     const text = input.trim();
+    // The exact number after "6 or more" (KAR-863): a whole number from the option's
+    // minimum up to the question's limit, never empty.
+    if (exactFor === current.key && current.exact) {
+      const unit = current.number?.unit || 'flights';
+      if (!text) { setInputError(`Please enter the number of ${unit}.`); return; }
+      refocusRef.current = true;
+      const read = readNumber(current, text);
+      if (read.kind === 'error') { setInputError(read.message); return; }
+      if (read.kind !== 'value' || !Number.isInteger(read.value)) { setInputError(`Please enter a whole number of ${unit}, for example 8.`); return; }
+      if (read.value < current.exact.min) { setInputError(`Please enter ${current.exact.min} or more, or tap another option above.`); return; }
+      answerField(current, read.value, `${read.value} ${unit}`);
+      return;
+    }
     if (!text) return;
     refocusRef.current = true;
     // A reply to "Did you mean…?": yes picks the only suggestion, no dismisses them,
@@ -420,7 +449,8 @@ export function CarbonAssessmentScreen({ navigation }: any) {
   // Options matching what is being typed, shown above the text box (KAR-624). Hidden
   // while Earth Buddy is already asking "Did you mean…?" about a sent answer.
   const asking = !!suggest && !!current && suggest.fieldKey === current.key && suggest.options.length > 0;
-  const live = current && input.trim() && !asking ? prefixOptions(current, input) : [];
+  const askingExact = !!current && exactFor === current.key && !!current.exact;
+  const live = current && input.trim() && !asking && !askingExact ? prefixOptions(current, input) : [];
   // The text box is hidden while an answer is saved and comes back for the next
   // question; after a typed answer, put the cursor back in it.
   useEffect(() => {
@@ -510,15 +540,22 @@ export function CarbonAssessmentScreen({ navigation }: any) {
                 {current.options.map((o) => (
                   <TouchableOpacity
                     key={String(o.value)}
-                    style={styles.chip}
-                    onPress={() => answerField(current, o.value, o.label)}
+                    style={[styles.chip, exactFor === current.key && current.exact && typeof o.value === 'number' && o.value >= current.exact.min ? styles.chipPrimary : null]}
+                    onPress={() => pickOption(current, o)}
                     activeOpacity={0.8}
                     accessibilityRole="button"
                   >
-                    <Text style={styles.chipText}>{o.label}</Text>
+                    <Text style={[styles.chipText, exactFor === current.key && current.exact && typeof o.value === 'number' && o.value >= current.exact.min ? styles.chipTextPrimary : null]}>{o.label}</Text>
                   </TouchableOpacity>
                 ))}
               </View>
+              {/* "6 or more" tapped: ask for the exact number, typed in the box below (KAR-863). */}
+              {exactFor === current.key && current.exact && (
+                <BotBubble live>
+                  <Text style={styles.botText}>{current.exact.ask}</Text>
+                  <Text style={styles.botFine}>Type the number below, for example 8. Or tap another option above.</Text>
+                </BotBubble>
+              )}
               {suggest && suggest.fieldKey === current.key && (
                 <>
                   <View style={styles.userRow}>
@@ -535,7 +572,7 @@ export function CarbonAssessmentScreen({ navigation }: any) {
                         <TouchableOpacity
                           key={`s-${String(o.value)}`}
                           style={[styles.chip, styles.chipPrimary]}
-                          onPress={() => answerField(current, o.value, o.label)}
+                          onPress={() => pickOption(current, o)}
                           activeOpacity={0.8}
                           accessibilityRole="button"
                           accessibilityLabel={`Yes, ${o.label}`}
@@ -799,7 +836,7 @@ export function CarbonAssessmentScreen({ navigation }: any) {
                   <TouchableOpacity
                     key={`live-${String(o.value)}`}
                     style={[styles.chip, styles.liveChip]}
-                    onPress={() => { refocusRef.current = true; answerField(current, o.value, o.label); }}
+                    onPress={() => { refocusRef.current = true; pickOption(current, o); }}
                     activeOpacity={0.8}
                     accessibilityRole="button"
                     accessibilityLabel={`Answer ${o.label}`}
@@ -815,13 +852,13 @@ export function CarbonAssessmentScreen({ navigation }: any) {
                 // Keep the cursor in the box after Enter (web drops it by default).
                 blurOnSubmit={false}
                 style={styles.input}
-                placeholder={current.number ? `Or type a number (${current.number.unit})…` : 'Or type in your own words…'}
+                placeholder={askingExact ? current.exact!.placeholder : current.number ? `Or type a number (${current.number.unit})…` : 'Or type in your own words…'}
                 placeholderTextColor={colors.textFaint}
                 value={input}
                 onChangeText={(t) => { setInput(t); setInputError(null); }}
                 onSubmitEditing={sendText}
                 returnKeyType="send"
-                keyboardType={current.number && Platform.OS !== 'web' ? 'decimal-pad' : 'default'}
+                keyboardType={current.number && Platform.OS !== 'web' ? (askingExact ? 'number-pad' : 'decimal-pad') : 'default'}
                 maxLength={typingRules(current).maxChars}
                 accessibilityLabel={`Your answer to: ${current.ask(ctx, draft)}`}
               />
@@ -839,7 +876,7 @@ export function CarbonAssessmentScreen({ navigation }: any) {
               <TouchableOpacity
                 style={[styles.roundBtn, styles.sendBtn, !input.trim() && styles.sendBtnOff]}
                 onPress={sendText}
-                disabled={!input.trim()}
+                disabled={!input.trim() && !askingExact}
                 activeOpacity={0.8}
                 accessibilityRole="button"
                 accessibilityLabel="Send answer"

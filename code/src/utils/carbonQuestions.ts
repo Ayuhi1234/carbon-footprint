@@ -28,6 +28,9 @@ export interface Field {
   typing?: { minChars: number; maxChars: number }; // typed-answer length for this question (KAR-625)
   // Value to send without asking, when an earlier answer makes the question moot.
   auto?: (draft: Draft) => FieldValue | undefined;
+  // Tapping an option worth `min` or more ("6 or more") asks for the exact number
+  // instead of counting it as the option's value (KAR-863).
+  exact?: { min: number; ask: string; placeholder: string };
 }
 
 // The transport question is phrased from the user's profile: college for
@@ -110,11 +113,13 @@ export const FIELDS: Field[] = [
   {
     key: 'shortHaulPerYear', category: 'flights', ask: () => 'How many short flights (under 3 hours) in the last 12 months? Count each one-way flight.',
     number: { min: 0, max: 100, unit: 'flights' },
+    exact: { min: 6, ask: 'How many flights have you taken exactly?', placeholder: 'Enter number of flights' },
     options: [{ label: 'None', value: 0 }, { label: '1', value: 1 }, { label: '2', value: 2 }, { label: '3–5', value: 4 }, { label: '6 or more', value: 8 }],
   },
   {
     key: 'longHaulPerYear', category: 'flights', ask: () => 'And long flights, over 3 hours?',
     number: { min: 0, max: 100, unit: 'flights' },
+    exact: { min: 6, ask: 'How many long flights have you taken exactly?', placeholder: 'Enter number of flights' },
     options: [{ label: 'None', value: 0 }, { label: '1', value: 1 }, { label: '2', value: 2 }, { label: '3–5', value: 4 }, { label: '6 or more', value: 8 }],
   },
 ];
@@ -161,6 +166,7 @@ export function applyServerQuestions(questions: ServerQuestion[]): boolean {
           ? { minChars: sf.minChars, maxChars: sf.maxChars }
           : undefined,
         auto: local.auto,
+        exact: local.exact,
       });
     }
   }
