@@ -14,6 +14,10 @@ import { showAlert } from '../../utils/alert';
 // only works when the computer has an email program set up, and most people on a PC
 // use Gmail in the browser, so the link did nothing for them. Other email services
 // are still reachable through "More" (the device's own share menu).
+// LinkedIn (KAR-858): its official share link (share-offsite) takes only a link, so the
+// post box opened empty. On the website it now opens LinkedIn's new-post box with the
+// message filled in, and the message is also copied in case LinkedIn drops it. On phones
+// the device's share menu sends the whole message; choosing LinkedIn there fills in the post.
 export function ShareSheet({ result, visible, onClose, reducedKg, past }: { result: CarbonResult | null; visible: boolean; onClose: () => void; reducedKg?: number | null; past?: boolean }) {
   const styles = useStyles();
   const { colors } = useTheme();
@@ -30,7 +34,7 @@ export function ShareSheet({ result, visible, onClose, reducedKg, past }: { resu
   const targets = [
     { key: 'whatsapp', label: 'WhatsApp', Icon: MessageCircle, color: '#25D366', href: `https://api.whatsapp.com/send?text=${encodeURIComponent(`${share.whatsapp}\n${url}`)}` /* direct: the wa.me redirect breaks emoji */ },
     { key: 'x', label: 'X', Icon: Twitter, color: '#0f172a', href: `https://twitter.com/intent/tweet?text=${encodeURIComponent(share.x)}&url=${encodeURIComponent(url)}` },
-    { key: 'linkedin', label: 'LinkedIn', Icon: Linkedin, color: '#0A66C2', href: `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(url)}` },
+    { key: 'linkedin', label: 'LinkedIn', Icon: Linkedin, color: '#0A66C2', href: `https://www.linkedin.com/feed/?shareActive=true&text=${encodeURIComponent(full)}` },
     { key: 'facebook', label: 'Facebook', Icon: Facebook, color: '#1877F2', href: `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}` },
     { key: 'email', label: 'Email', Icon: Mail, color: '#ea4335', href: '' /* see openEmail */ },
   ];
@@ -51,6 +55,17 @@ export function ShareSheet({ result, visible, onClose, reducedKg, past }: { resu
 
   // Website: Gmail in a new tab. Phone: the phone's mail app.
   const openEmail = () => open(Platform.OS === 'web' ? gmail : mailto);
+
+  // Website: LinkedIn's new post with the message, plus a copy as a backup (started
+  // before the new tab takes focus). Phone: the device's share menu with the message.
+  const openLinkedIn = async (href: string) => {
+    if (Platform.OS === 'web') {
+      nav?.clipboard?.writeText?.(full).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2500); }).catch(() => {});
+      open(href);
+      return;
+    }
+    try { await Share.share({ message: full }); } catch { /* cancelled */ }
+  };
 
   const copy = async () => {
     try {
@@ -87,7 +102,7 @@ export function ShareSheet({ result, visible, onClose, reducedKg, past }: { resu
           </View>
           <View style={styles.grid}>
             {targets.map((t) => (
-              <TouchableOpacity key={t.key} style={styles.target} onPress={() => (t.key === 'email' ? openEmail() : open(t.href))} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={`Share on ${t.label}`}>
+              <TouchableOpacity key={t.key} style={styles.target} onPress={() => (t.key === 'email' ? openEmail() : t.key === 'linkedin' ? openLinkedIn(t.href) : open(t.href))} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={`Share on ${t.label}`}>
                 <View style={[styles.targetIcon, { backgroundColor: t.color }]}><t.Icon size={20} color="white" /></View>
                 <Text style={styles.targetLabel}>{t.label}</Text>
               </TouchableOpacity>
