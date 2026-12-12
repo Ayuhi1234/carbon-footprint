@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, TextInput, StatusBar, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { X, Mic, Send, Share2 } from 'lucide-react-native';
 import {
@@ -64,6 +64,10 @@ function SectionLabel({ category }: { category: CarbonCategoryKey }) {
 export function CarbonAssessmentScreen({ navigation }: any) {
   const styles = useStyles();
   const { colors, isDark } = useTheme();
+  // Android draws the app behind its navigation bar (edge-to-edge), so the bottom of the
+  // chat adds the bar's height (0 when there is no bar). iOS keeps its own spacing.
+  const insets = useSafeAreaInsets();
+  const androidBar = Platform.OS === 'android' ? insets.bottom : 0;
   const [ctx, setCtx] = useState<UserContext>({});
   const [phase, setPhase] = useState<Phase>('loading');
   const [resumable, setResumable] = useState<CarbonSession | null>(null);
@@ -589,7 +593,7 @@ export function CarbonAssessmentScreen({ navigation }: any) {
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
           ref={scrollRef}
-          contentContainerStyle={styles.thread}
+          contentContainerStyle={[styles.thread, !current && androidBar > 0 ? { paddingBottom: 24 + androidBar } : null]}
           keyboardShouldPersistTaps="handled"
           onContentSizeChange={() => { if (!editInPlace) scrollRef.current?.scrollToEnd({ animated: true }); }}
           showsVerticalScrollIndicator={false}
@@ -782,7 +786,7 @@ export function CarbonAssessmentScreen({ navigation }: any) {
 
         {/* Composer — type or speak: a number, or your own words for Earth Buddy to match */}
         {current && (
-          <View style={styles.composer}>
+          <View style={[styles.composer, androidBar > 0 ? { paddingBottom: 12 + androidBar } : null]}>
             {(inputError || listening) && (
               <Text style={[styles.voiceHint, inputError ? { color: colors.danger } : null]} accessibilityLiveRegion="polite">
                 {inputError ?? 'Listening… tap the mic again to stop.'}
