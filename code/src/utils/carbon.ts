@@ -44,6 +44,34 @@ export const BAND_LABELS: Record<string, { label: string; color: string; lightTe
   high: { label: 'High footprint', color: '#e11d48', lightText: '#e11d48' },
 };
 
+// The Low / Medium / High scale (KAR-860), with the same limits the backend uses to
+// pick a result's band (scoreAndCategorize: low under 300 kg a month, medium 300 to 600,
+// high over 600). One list for every screen that draws the scale, so they always agree.
+// `max` of the last level is only where the bar ends: anything above sits at its end.
+export type FootprintLevelKey = 'low' | 'medium' | 'high';
+export const FOOTPRINT_SCALE: { key: FootprintLevelKey; label: string; min: number; max: number; range: string; color: string; tint: string }[] = [
+  { key: 'low', label: 'Low', min: 0, max: 300, range: '< 300 kg CO₂e/month', color: '#4ade80', tint: '#bbf7d0' },
+  { key: 'medium', label: 'Medium', min: 300, max: 600, range: '300 – 600 kg CO₂e/month', color: '#facc15', tint: '#fef08a' },
+  { key: 'high', label: 'High', min: 600, max: 1200, range: '> 600 kg CO₂e/month', color: '#f87171', tint: '#fecaca' },
+];
+
+// Which level to show: the backend's band when the result has one, otherwise the same
+// limits worked out here (under 300 Low, up to 600 Medium, above that High).
+export function footprintLevel(kgPerMonth: number, category?: string | null): number {
+  const fromBackend = FOOTPRINT_SCALE.findIndex((l) => l.key === category);
+  if (fromBackend >= 0) return fromBackend;
+  if (kgPerMonth < FOOTPRINT_SCALE[0].max) return 0;
+  if (kgPerMonth <= FOOTPRINT_SCALE[1].max) return 1;
+  return 2;
+}
+
+// Where the marker sits along the bar, 0 to 1. Each level takes a third of the bar.
+export function footprintScalePosition(kgPerMonth: number, level: number): number {
+  const { min, max } = FOOTPRINT_SCALE[level];
+  const within = Math.min(1, Math.max(0, (kgPerMonth - min) / (max - min)));
+  return (level + within) / FOOTPRINT_SCALE.length;
+}
+
 // What each band means, in plain words. `top` is the biggest source's label (e.g. "home energy").
 export function bandMeaning(category: string | undefined, top?: string): string | null {
   const start = top ? `${top.charAt(0).toUpperCase()}${top.slice(1)} is the best place to start.` : 'Your biggest source is the best place to start.';

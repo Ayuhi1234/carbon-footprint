@@ -10,6 +10,7 @@ import { EarthBuddy } from './EarthBuddy';
 import { useCountUp } from './CarbonVisuals';
 import { CarbonInfoButton } from './CarbonInfoButton';
 import { DecimalText } from './DecimalText';
+import { FootprintScale } from './FootprintScale';
 
 const CHECK_IN_DAYS = 30;
 const nativeDriver = Platform.OS !== 'web';
@@ -78,6 +79,9 @@ export function CarbonImpactCard({ onPress }: { onPress: () => void }) {
   const due = daysSince !== null && daysSince >= CHECK_IN_DAYS;
   const daysLeft = daysSince !== null ? CHECK_IN_DAYS - daysSince : null;
   const buddyArea = compact ? 92 : 128;
+  // From 860 px wide the level scale fits beside the number (KAR-860).
+  const [cardWidth, setCardWidth] = useState(0);
+  const scaleBeside = cardWidth >= 860;
   const bubbleText = !latest ? "Let's find out! 🌍" : due ? 'Check-in time! 📅' : 'Looking good! 🌱';
 
   // Motion: card entrance, breathing glow, CTA pulse + arrow nudge, and a speech
@@ -118,14 +122,21 @@ export function CarbonImpactCard({ onPress }: { onPress: () => void }) {
       accessibilityRole="button"
       accessibilityLabel={latest ? `Carbon footprint: ${formatKg(total)} kilograms CO2e a month. View my footprint` : 'Carbon footprint. Calculate now'}
     >
-      <LinearGradient colors={['#052e16', '#166534', '#16a34a']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.card, compact && styles.cardCompact]}>
+      <LinearGradient
+        colors={['#052e16', '#166534', '#16a34a']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={[styles.card, compact && styles.cardCompact]}
+        onLayout={(e) => setCardWidth(e.nativeEvent.layout.width)}
+      >
         <Animated.View
           style={[styles.glow, {
             opacity: glow.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1] }),
             transform: [{ scale: glow.interpolate({ inputRange: [0, 1], outputRange: [1, 1.12] }) }],
           }]}
         />
-        <View style={{ flex: 1, minWidth: 0 }}>
+        <View style={[styles.row, compact && styles.rowCompact]}>
+        <View style={scaleBeside ? styles.left : { flex: 1, minWidth: 0 }}>
           {/* The (?) sits beside the label: Earth Buddy and his bubble use the top-right corner (KAR-586). */}
           <View style={styles.eyebrowRow}>
             <Text style={[styles.eyebrow, { marginBottom: 0 }]}>CARBON FOOTPRINT</Text>
@@ -138,7 +149,12 @@ export function CarbonImpactCard({ onPress }: { onPress: () => void }) {
                 <Text style={styles.unit}>kg CO₂e{'\n'}/ month</Text>
               </View>
               <View style={styles.metaRow}>
-                {band && <View style={[styles.band, { backgroundColor: band.color }]}><Text style={styles.bandText}>{band.label}</Text></View>}
+                {band && (
+                  <View style={[styles.band, { backgroundColor: band.color }]}>
+                    <Leaf size={12} color="white" />
+                    <Text style={styles.bandText}>{band.label}</Text>
+                  </View>
+                )}
                 {daysLeft !== null && (
                   <View style={[styles.chip, due && styles.chipDue]}>
                     <CalendarClock size={12} color={due ? '#052e16' : '#bbf7d0'} />
@@ -160,6 +176,15 @@ export function CarbonImpactCard({ onPress }: { onPress: () => void }) {
             </Animated.View>
           </Animated.View>
         </View>
+        {/* KAR-860: on a wide card the footprint level scale sits between the number and Earth Buddy */}
+        {latest && scaleBeside && (
+          <>
+            <View style={styles.divider} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <FootprintScale kgPerMonth={total} category={latest.category} />
+            </View>
+          </>
+        )}
         <View style={{ width: buddyArea, height: buddyArea }}>
           {!reduce && LEAVES.map((l, i) => <DriftingLeaf key={i} {...l} area={buddyArea} />)}
           <EarthBuddy size={buddyArea} wave />
@@ -173,6 +198,13 @@ export function CarbonImpactCard({ onPress }: { onPress: () => void }) {
             <View style={[styles.bubbleTail, compact && styles.bubbleTailUp]} />
           </Animated.View>
         </View>
+        </View>
+        {/* On a narrower card (phones, tablets) the scale goes under, full width */}
+        {latest && !scaleBeside && (
+          <View style={{ marginTop: compact ? 22 : 18 }}>
+            <FootprintScale kgPerMonth={total} category={latest.category} />
+          </View>
+        )}
       </LinearGradient>
     </TouchableOpacity>
     </Animated.View>
@@ -180,8 +212,12 @@ export function CarbonImpactCard({ onPress }: { onPress: () => void }) {
 }
 
 const useStyles = makeStyles(() => ({
-  card: { flexDirection: 'row', alignItems: 'center', gap: 16, borderRadius: 22, paddingVertical: 22, paddingLeft: 24, paddingRight: 16, overflow: 'hidden', minHeight: 168 },
-  cardCompact: { paddingVertical: 18, paddingLeft: 18, paddingRight: 8, minHeight: 150, gap: 8 },
+  card: { borderRadius: 22, paddingVertical: 22, paddingLeft: 24, paddingRight: 16, overflow: 'hidden', minHeight: 168 },
+  cardCompact: { paddingVertical: 18, paddingLeft: 18, paddingRight: 8, minHeight: 150 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  rowCompact: { gap: 8 },
+  left: { width: 300 },
+  divider: { width: 1, alignSelf: 'stretch', backgroundColor: 'rgba(255,255,255,0.2)' },
   glow: { position: 'absolute', right: -60, top: -70, width: 240, height: 240, borderRadius: 120, backgroundColor: 'rgba(134,239,172,0.16)' },
   eyebrowRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 },
   infoBtn: { width: 26, height: 26, borderRadius: 13 },
@@ -192,7 +228,7 @@ const useStyles = makeStyles(() => ({
   value: { color: 'white', fontSize: 40, fontWeight: '900', letterSpacing: -1, lineHeight: 44 },
   unit: { color: 'rgba(255,255,255,0.7)', fontSize: 11.5, fontWeight: '700', lineHeight: 15, marginBottom: 5 },
   metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
-  band: { borderRadius: 100, paddingVertical: 4, paddingHorizontal: 10 },
+  band: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 100, paddingVertical: 4, paddingHorizontal: 10 },
   bandText: { color: 'white', fontSize: 11, fontWeight: '900' },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 100, paddingVertical: 4, paddingHorizontal: 10, backgroundColor: 'rgba(255,255,255,0.14)' },
   chipDue: { backgroundColor: '#fcd34d' },

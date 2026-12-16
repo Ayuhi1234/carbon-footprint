@@ -15,6 +15,7 @@ import { ShareSheet } from '../components/carbon/ShareSheet';
 import { DrivingComparison } from '../components/carbon/CarbonExplain';
 import { CarbonInfoButton } from '../components/carbon/CarbonInfoButton';
 import { DecimalText } from '../components/carbon/DecimalText';
+import { FootprintScale } from '../components/carbon/FootprintScale';
 
 // Results are monthly; after this many days the hub invites a fresh check-in.
 const CHECK_IN_DAYS = 30;
@@ -151,6 +152,9 @@ export function CarbonFootprintScreen({ navigation }: any) {
     ? { title: backendTips.length > 1 ? 'Ways to bring it down' : 'Tip for you', body: backendTips[0], items: backendTips }
     : top ? { ...CARBON_CATEGORIES[top.key].tip, items: [] as string[] } : null;
   const band = latest?.category ? BAND_LABELS[latest.category] : undefined;
+  // Width of the number row in the hero card: from 640 px the level scale fits beside the number.
+  const [heroWidth, setHeroWidth] = useState(0);
+  const scaleBeside = heroWidth >= 640;
   const shownTotal = useCountUp(total);
   // Monthly habit loop: days since the latest result, and when the next check-in is due.
   const daysSince = latest ? Math.max(0, Math.floor((Date.now() - new Date(latest.createdAt).getTime()) / 86400000)) : null;
@@ -201,13 +205,34 @@ export function CarbonFootprintScreen({ navigation }: any) {
                 </View>
               )}
             </View>
-            <View style={styles.bigRow} accessible accessibilityLabel={latest ? `${formatKg(total)} kilograms CO2e per month` : 'Not calculated yet'}>
-              <View style={{ flex: 1 }}>
+            {/* KAR-860: on a wide card the footprint level scale sits beside the number, as in the
+                design; on a narrow card (phones) it goes under the number, full width. */}
+            <View style={styles.bigRow} onLayout={(e) => setHeroWidth(e.nativeEvent.layout.width)}>
+              <View style={scaleBeside ? styles.bigLeft : { flex: 1 }} accessible accessibilityLabel={latest ? `${formatKg(total)} kilograms CO2e per month${band ? `, ${band.label}` : ''}` : 'Not calculated yet'}>
                 {latest ? <DecimalText style={styles.bigValue}>{formatKg(Math.round(shownTotal * 10) / 10)}</DecimalText> : <EmptyValue />}
-                <Text style={styles.unitTag} numberOfLines={2}>{latest ? `kg CO₂e / month${band ? ` · ${band.label}` : ''}` : 'Not calculated yet'}</Text>
+                <Text style={styles.unitTag} numberOfLines={2}>{latest ? 'kg CO₂e / month' : 'Not calculated yet'}</Text>
+                {band && (
+                  <View style={[styles.bandPill, { backgroundColor: band.color }]}>
+                    <Leaf size={13} color="white" />
+                    <Text style={styles.bandPillText}>{band.label}</Text>
+                  </View>
+                )}
               </View>
+              {latest && scaleBeside && (
+                <>
+                  <View style={styles.bigDivider} />
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <FootprintScale kgPerMonth={total} category={latest.category} />
+                  </View>
+                </>
+              )}
               <EarthBuddy size={88} wave cheer />
             </View>
+            {latest && !scaleBeside && (
+              <View style={{ marginTop: 14 }}>
+                <FootprintScale kgPerMonth={total} category={latest.category} />
+              </View>
+            )}
             {latest && <DrivingComparison totalKgPerMonth={total} onDark />}
 
             {/* Earth Buddy's speech bubble, pointing up at the mascot */}
@@ -520,6 +545,10 @@ const useStyles = makeStyles((c) => ({
   pill: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.12)', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20, gap: 6 },
   pillText: { color: 'white', fontSize: 11, fontWeight: '800' },
   bigRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  bigLeft: { width: 190 },
+  bigDivider: { width: 1, alignSelf: 'stretch', backgroundColor: 'rgba(255,255,255,0.18)', marginHorizontal: 4 },
+  bandPill: { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', borderRadius: 100, paddingVertical: 5, paddingHorizontal: 12, marginTop: 10 },
+  bandPillText: { color: 'white', fontSize: 12.5, fontWeight: '900' },
   bigValue: { fontSize: 44, fontWeight: '900', color: 'white', letterSpacing: -1 },
   unitTag: { color: 'rgba(255,255,255,0.9)', fontSize: 12, fontWeight: '600', letterSpacing: 0.3, marginTop: -2, flexShrink: 0 },
   cardDivider: { height: 1, backgroundColor: 'rgba(255,255,255,0.12)', marginVertical: 16 },

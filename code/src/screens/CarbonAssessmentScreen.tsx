@@ -7,7 +7,7 @@ import {
   carbonService, CarbonResult, CarbonSession, CarbonCategoryKey, CarbonApiNotReadyError, CARBON_CATEGORY_ORDER,
 } from '../services/carbon';
 import { profileService } from '../services/profile';
-import { CARBON_CATEGORIES, BAND_LABELS, formatKg, formatAssessed, formatPeriod, showCarbonError, bandMeaning, topSources, CO2E_EXPLAINED } from '../utils/carbon';
+import { CARBON_CATEGORIES, formatKg, formatAssessed, formatPeriod, showCarbonError, bandMeaning, topSources, CO2E_EXPLAINED } from '../utils/carbon';
 import { Field, Draft, FieldValue, UserContext, fieldsToAsk, buildAnswer, readNumber, matchOptions, prefixOptions, typingRules, tooShortMessage, otherQuestionHint, noMatchMessage, yesOrNo, QOption, applyServerQuestions } from '../utils/carbonQuestions';
 import { showAlert } from '../utils/alert';
 import { useTheme, makeStyles, lightColors } from '../theme';
@@ -16,6 +16,7 @@ import { EarthBuddy, TypingDots } from '../components/carbon/EarthBuddy';
 import { ShareSheet } from '../components/carbon/ShareSheet';
 import { DrivingComparison } from '../components/carbon/CarbonExplain';
 import { DecimalText } from '../components/carbon/DecimalText';
+import { FootprintScale } from '../components/carbon/FootprintScale';
 
 type Phase = 'loading' | 'intro' | 'starting' | 'chat' | 'sending' | 'result';
 type LoggedAnswer = { field: Field; label: string; value: FieldValue; updated?: boolean };
@@ -494,7 +495,6 @@ export function CarbonAssessmentScreen({ navigation }: any) {
         return typeof kg === 'number' && kg > (best?.kg ?? 0) ? { key, kg } : best;
       }, null)
     : null;
-  const band = result?.category ? BAND_LABELS[result.category] : undefined;
   const shownResult = useCountUp(result?.totalKgCO2ePerMonth ?? 0);
   // Clearer results: what the band means, the top 3 sources, and a tap-to-explain CO₂e.
   const meaning = bandMeaning(result?.category, top ? CARBON_CATEGORIES[top.key].label.toLowerCase() : undefined);
@@ -793,7 +793,8 @@ export function CarbonAssessmentScreen({ navigation }: any) {
                 <DecimalText style={styles.resultValue}>{formatKg(Math.round(shownResult * 10) / 10)}</DecimalText>
                 <Text style={styles.resultUnit}>kg CO₂e / month</Text>
                 <DrivingComparison totalKgPerMonth={result.totalKgCO2ePerMonth} />
-                {band && <Text style={[styles.band, { color: isDark ? band.color : band.lightText }]}>{band.label}</Text>}
+                {/* Low / Medium / High scale with a marker at this result (KAR-860); it shows the band, so the band text isn't repeated */}
+                <FootprintScale kgPerMonth={result.totalKgCO2ePerMonth} category={result.category} layout="boxed" />
                 {meaning && <Text style={styles.resultBody}>{meaning}</Text>}
                 {sources.length > 0 && (
                   <View style={styles.sources} accessible accessibilityLabel={`Where it comes from: ${sources.map((s) => `${s.label} ${s.pct} percent`).join(', ')}`}>
@@ -963,7 +964,6 @@ const useStyles = makeStyles((c) => ({
   resultCard: { backgroundColor: c.surface, borderRadius: 24, padding: 20, alignItems: 'center', elevation: 8, shadowColor: c.shadow, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.1, shadowRadius: 16 },
   resultValue: { fontSize: 44, fontWeight: '900', color: c.text, letterSpacing: -1 },
   resultUnit: { fontSize: 13, fontWeight: '600', color: c.textMuted },
-  band: { fontSize: 13, fontWeight: '900', marginTop: 8, letterSpacing: 0.3 },
   resultBody: { fontSize: 14, color: c.textMuted, lineHeight: 21, textAlign: 'center', marginTop: 10 },
   tipsBox: { alignSelf: 'stretch', marginTop: 14, alignItems: 'center' },
   tipRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, alignSelf: 'stretch', marginTop: 8, padding: 10, borderRadius: 12, backgroundColor: c.surfaceAlt },
