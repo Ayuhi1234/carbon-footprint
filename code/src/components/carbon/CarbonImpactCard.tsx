@@ -9,6 +9,7 @@ import { BAND_LABELS, formatKg } from '../../utils/carbon';
 import { EarthBuddy } from './EarthBuddy';
 import { useCountUp } from './CarbonVisuals';
 import { CarbonInfoButton } from './CarbonInfoButton';
+import { DecimalText } from './DecimalText';
 
 const CHECK_IN_DAYS = 30;
 const nativeDriver = Platform.OS !== 'web';
@@ -133,7 +134,7 @@ export function CarbonImpactCard({ onPress }: { onPress: () => void }) {
           {latest ? (
             <>
               <View style={styles.valueRow}>
-                <Text style={[styles.value, compact && { fontSize: 32 }]}>{formatKg(Math.round(shown * 10) / 10)}</Text>
+                <DecimalText style={[styles.value, compact && { fontSize: 32 }]}>{formatKg(Math.round(shown * 10) / 10)}</DecimalText>
                 <Text style={styles.unit}>kg CO₂e{'\n'}/ month</Text>
               </View>
               <View style={styles.metaRow}>

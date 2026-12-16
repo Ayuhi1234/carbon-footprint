@@ -5,6 +5,7 @@ import { Check } from 'lucide-react-native';
 import { useTheme, makeStyles } from '../../theme';
 import { CarbonCategoryKey, CARBON_CATEGORY_ORDER } from '../../services/carbon';
 import { CARBON_CATEGORIES, formatKg } from '../../utils/carbon';
+import { DecimalText } from './DecimalText';
 
 // Small, dependency-free visuals shared by the carbon screens. Numbers shown here
 // always come from the backend; these components only animate and draw them.
@@ -89,7 +90,7 @@ export function CarbonDonut({ breakdown, total, size = 168 }: {
           })}
       </Svg>
       <View style={[styles.donutCenter, { pointerEvents: 'none' }]}>
-        <Text style={styles.donutValue}>{formatKg(Math.round(shownTotal * 10) / 10)}</Text>
+        <DecimalText style={styles.donutValue}>{formatKg(Math.round(shownTotal * 10) / 10)}</DecimalText>
         <Text style={styles.donutUnit}>kg CO₂e / month</Text>
       </View>
     </View>

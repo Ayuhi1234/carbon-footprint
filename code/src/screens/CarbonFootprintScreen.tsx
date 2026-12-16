@@ -14,6 +14,7 @@ import { EarthBuddy } from '../components/carbon/EarthBuddy';
 import { ShareSheet } from '../components/carbon/ShareSheet';
 import { DrivingComparison } from '../components/carbon/CarbonExplain';
 import { CarbonInfoButton } from '../components/carbon/CarbonInfoButton';
+import { DecimalText } from '../components/carbon/DecimalText';
 
 // Results are monthly; after this many days the hub invites a fresh check-in.
 const CHECK_IN_DAYS = 30;
@@ -202,7 +203,7 @@ export function CarbonFootprintScreen({ navigation }: any) {
             </View>
             <View style={styles.bigRow} accessible accessibilityLabel={latest ? `${formatKg(total)} kilograms CO2e per month` : 'Not calculated yet'}>
               <View style={{ flex: 1 }}>
-                {latest ? <Text style={styles.bigValue}>{formatKg(Math.round(shownTotal * 10) / 10)}</Text> : <EmptyValue />}
+                {latest ? <DecimalText style={styles.bigValue}>{formatKg(Math.round(shownTotal * 10) / 10)}</DecimalText> : <EmptyValue />}
                 <Text style={styles.unitTag} numberOfLines={2}>{latest ? `kg CO₂e / month${band ? ` · ${band.label}` : ''}` : 'Not calculated yet'}</Text>
               </View>
               <EarthBuddy size={88} wave cheer />
@@ -239,7 +240,7 @@ export function CarbonFootprintScreen({ navigation }: any) {
                   <LineChart size={13} color="#fcd34d" />
                   <Text style={styles.colLabel}>All-time average</Text>
                 </View>
-                {summary ? <Text style={styles.colValue}>{`${formatKg(summary.averageKgCO2ePerMonth)} kg`}</Text> : <EmptyValue size="small" />}
+                {summary ? <DecimalText style={styles.colValue}>{`${formatKg(summary.averageKgCO2ePerMonth)} kg`}</DecimalText> : <EmptyValue size="small" />}
                 <Text style={styles.colSub}>
                   {summary ? `per month · ${summary.totalAssessments.toLocaleString()} ${summary.totalAssessments === 1 ? 'assessment' : 'assessments'}` : 'No assessments yet'}
                 </Text>
@@ -250,7 +251,7 @@ export function CarbonFootprintScreen({ navigation }: any) {
                   <Award size={13} color="#86efac" />
                   <Text style={styles.colLabel}>Lowest</Text>
                 </View>
-                {summary ? <Text style={styles.colValue}>{`${formatKg(summary.bestKgCO2ePerMonth)} kg`}</Text> : <EmptyValue size="small" />}
+                {summary ? <DecimalText style={styles.colValue}>{`${formatKg(summary.bestKgCO2ePerMonth)} kg`}</DecimalText> : <EmptyValue size="small" />}
                 <Text style={styles.colSub}>your lowest so far</Text>
               </View>
             </View>
@@ -329,9 +330,9 @@ export function CarbonFootprintScreen({ navigation }: any) {
               {goalState.progress.achieved ? <CheckCircle2 size={20} color="#16a34a" /> : <Target size={20} color="#d97706" />}
               <View style={{ flex: 1 }}>
                 <Text style={styles.rowTitle}>{goalState.progress.achieved ? 'Goal reached!' : `Goal: cut ${goalState.goal.reductionPercent}%`}</Text>
-                <Text style={styles.rowMeta}>
+                <DecimalText style={styles.rowMeta}>
                   From {formatKg(goalState.goal.baselineKgCO2ePerMonth)} to {formatKg(goalState.goal.targetKgCO2ePerMonth)} kg a month · now {formatKg(goalState.progress.currentKgCO2ePerMonth)} kg
-                </Text>
+                </DecimalText>
               </View>
               <Text style={styles.goalPct}>{Math.round(goalState.progress.progressPercent)}%</Text>
             </View>
@@ -411,7 +412,7 @@ export function CarbonFootprintScreen({ navigation }: any) {
                             <View style={[styles.tBarFill, { width: width as any, backgroundColor: cat.color }]} />
                           </View>
                           <Text style={[styles.td, styles.colShare]}>{share}</Text>
-                          <Text style={[styles.tdKg, styles.colKg]}>{formatKg(r.kg)} kg CO₂e</Text>
+                          <DecimalText style={[styles.tdKg, styles.colKg]}>{formatKg(r.kg)} kg CO₂e</DecimalText>
                         </View>
                       );
                     })}
@@ -467,11 +468,11 @@ export function CarbonFootprintScreen({ navigation }: any) {
                 <X size={22} color={colors.textMuted} />
               </TouchableOpacity>
             </View>
-            <Text style={styles.sheetHint}>
+            <DecimalText style={styles.sheetHint}>
               {goalState
                 ? `Choosing a new goal starts your progress again from your latest result (${formatKg(total)} kg a month).`
                 : `How much would you like to cut your footprint? You're at ${formatKg(total)} kg a month.`}
-            </Text>
+            </DecimalText>
             {GOAL_OPTIONS.map((o) => {
               const active = goalState?.goal.reductionPercent === o.percent && !goalState.progress.achieved;
               return (
@@ -487,7 +488,7 @@ export function CarbonFootprintScreen({ navigation }: any) {
                   <View style={[styles.optionIcon, { backgroundColor: tint('#fffbeb') }]}><Target size={22} color="#d97706" /></View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.optionName}>Cut {o.percent}%</Text>
-                    <Text style={styles.optionMeta}>{active ? 'Your current goal' : `${o.meta} · about ${formatKg(total * (1 - o.percent / 100))} kg a month`}</Text>
+                    <DecimalText style={styles.optionMeta}>{active ? 'Your current goal' : `${o.meta} · about ${formatKg(total * (1 - o.percent / 100))} kg a month`}</DecimalText>
                   </View>
                   {savingGoal === o.percent ? <ActivityIndicator size="small" color="#d97706" /> : <ChevronRight size={20} color={colors.textFaint} />}
                 </TouchableOpacity>

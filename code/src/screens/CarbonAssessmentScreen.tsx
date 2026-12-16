@@ -15,6 +15,7 @@ import { TopicStepper, useCountUp, Confetti } from '../components/carbon/CarbonV
 import { EarthBuddy, TypingDots } from '../components/carbon/EarthBuddy';
 import { ShareSheet } from '../components/carbon/ShareSheet';
 import { DrivingComparison } from '../components/carbon/CarbonExplain';
+import { DecimalText } from '../components/carbon/DecimalText';
 
 type Phase = 'loading' | 'intro' | 'starting' | 'chat' | 'sending' | 'result';
 type LoggedAnswer = { field: Field; label: string; value: FieldValue; updated?: boolean };
@@ -789,7 +790,7 @@ export function CarbonAssessmentScreen({ navigation }: any) {
                   </View>
                 )}
                 <EarthBuddy size={112} wave cheer />
-                <Text style={styles.resultValue}>{formatKg(Math.round(shownResult * 10) / 10)}</Text>
+                <DecimalText style={styles.resultValue}>{formatKg(Math.round(shownResult * 10) / 10)}</DecimalText>
                 <Text style={styles.resultUnit}>kg CO₂e / month</Text>
                 <DrivingComparison totalKgPerMonth={result.totalKgCO2ePerMonth} />
                 {band && <Text style={[styles.band, { color: isDark ? band.color : band.lightText }]}>{band.label}</Text>}

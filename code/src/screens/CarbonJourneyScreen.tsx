@@ -8,6 +8,7 @@ import { carbonService, CarbonResult } from '../services/carbon';
 import { formatKg, formatAssessed, chartDateLines } from '../utils/carbon';
 import { ShareSheet } from '../components/carbon/ShareSheet';
 import { EmptyValue } from '../components/carbon/CarbonVisuals';
+import { DecimalText } from '../components/carbon/DecimalText';
 
 // Percentage change between two stored results — display only; the results
 // themselves are calculated and stored by the backend and never edited here.
@@ -109,7 +110,7 @@ export function CarbonJourneyScreen({ navigation }: any) {
             <View style={styles.bigRow}>
               <LineChart size={40} color="#86efac" />
               <View>
-                {current ? <Text style={styles.bigValue}>{formatKg(current.totalKgCO2ePerMonth)}</Text> : <EmptyValue />}
+                {current ? <DecimalText style={styles.bigValue}>{formatKg(current.totalKgCO2ePerMonth)}</DecimalText> : <EmptyValue />}
                 <Text style={styles.unitTag}>kg CO₂e / month</Text>
               </View>
             </View>
@@ -119,7 +120,7 @@ export function CarbonJourneyScreen({ navigation }: any) {
             <View style={styles.colsRow}>
               <View style={styles.col}>
                 <Text style={styles.colLabel}>Previous</Text>
-                {previous ? <Text style={styles.colValue}>{`${formatKg(previous.totalKgCO2ePerMonth)} kg`}</Text> : <EmptyValue size="small" />}
+                {previous ? <DecimalText style={styles.colValue}>{`${formatKg(previous.totalKgCO2ePerMonth)} kg`}</DecimalText> : <EmptyValue size="small" />}
                 <Text style={styles.colSub}>{previous ? formatAssessed(previous) : 'No earlier result'}</Text>
               </View>
               <View style={styles.colDivider} />
@@ -175,7 +176,7 @@ export function CarbonJourneyScreen({ navigation }: any) {
                     const h = trendMax > 0 ? Math.max((a.totalKgCO2ePerMonth / trendMax) * 110, 6) : 6;
                     return (
                       <View key={a._id} style={styles.barCol}>
-                        <Text style={[styles.barValue, latest && { color: colors.text }]}>{formatKg(a.totalKgCO2ePerMonth)}</Text>
+                        <DecimalText style={[styles.barValue, latest && { color: colors.text }]}>{formatKg(a.totalKgCO2ePerMonth)}</DecimalText>
                         <View style={[styles.bar, { height: h, backgroundColor: colors.primary, opacity: latest ? 1 : 0.35 }]} />
                         <Text style={styles.barLabel} numberOfLines={2}>
                           {chartDateLines(a).join('\n')}
@@ -200,7 +201,7 @@ export function CarbonJourneyScreen({ navigation }: any) {
                         <LineChart size={20} color="#16a34a" />
                       </View>
                       <View style={styles.rowContent}>
-                        <Text style={styles.rowTitle}>{formatKg(a.totalKgCO2ePerMonth)} kg CO₂e / month</Text>
+                        <DecimalText style={styles.rowTitle}>{formatKg(a.totalKgCO2ePerMonth)} kg CO₂e / month</DecimalText>
                         <View style={styles.timeRow}>
                           <Clock size={12} color={colors.textFaint} />
                           <Text style={styles.rowMeta}>{formatAssessed(a)}</Text>
