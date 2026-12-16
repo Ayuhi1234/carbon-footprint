@@ -6,7 +6,7 @@ import { ChevronLeft, BarChart3, TrendingDown, TrendingUp, Table2, Minus, Target
 import { WebFooter } from '../components/shared/WebFooter';
 import { useTheme, makeStyles } from '../theme';
 import { carbonService, CarbonResult, CarbonSummary, CarbonGoalState, CarbonCategoryKey, CARBON_CATEGORY_ORDER } from '../services/carbon';
-import { CARBON_CATEGORIES, formatKg, formatAssessed, chartDateLines } from '../utils/carbon';
+import { CARBON_CATEGORIES, formatKg, formatAssessed, chartDateLines, resultDayKey } from '../utils/carbon';
 import { EmptyValue } from '../components/carbon/CarbonVisuals';
 
 // Carbon insights — the visual dashboard. Every number here comes from stored
@@ -77,7 +77,7 @@ function TrendChart({ points, goal }: { points: CarbonResult[]; goal: number | n
   const [sel, setSel] = useState(points.length - 1);
   useEffect(() => setSel(points.length - 1), [points.length]);
 
-  // X_BAND: room for the two-line date labels. PAD_R: room for half of the last label ("17 Nov") right of its point.
+  // X_BAND: room for the two-line date labels. PAD_R: room for half of the last label ("17 Nov", "2:46 PM") right of its point.
   const H = 170, X_BAND = 38, PAD_L = 36, PAD_R = 28, PAD_T = 22;
   const max = Math.max(...points.map((p) => p.totalKgCO2ePerMonth), goal ?? 0);
   const { top, ticks } = niceScale(max);
@@ -86,7 +86,17 @@ function TrendChart({ points, goal }: { points: CarbonResult[]; goal: number | n
   const y = (v: number) => PAD_T + (1 - v / top) * (H - PAD_T);
   const line = points.map((p, i) => `${i ? 'L' : 'M'}${x(i)},${y(p.totalKgCO2ePerMonth)}`).join(' ');
   const area = `${line} L${x(points.length - 1)},${y(0)} L${x(0)},${y(0)} Z`;
-  const every = Math.ceil(points.length / 6); // at most ~6 date labels
+  // Date labels never overlap (KAR-1080): starting from the latest, a point gets a label
+  // only when it is at least LABEL_GAP px from the last one labelled, so on a narrow phone
+  // or with several results on one day some points have no label (tap one to see its date).
+  // A result that shares its day with another shows its time under the date instead of the year.
+  const LABEL_GAP = 56;
+  const labelled = new Set<number>();
+  for (let i = points.length - 1, lastX = Infinity; i >= 0; i--) {
+    if (lastX - x(i) >= LABEL_GAP) { labelled.add(i); lastX = x(i); }
+  }
+  const dayCount = new Map<string, number>();
+  points.forEach((p) => { const k = resultDayKey(p); dayCount.set(k, (dayCount.get(k) ?? 0) + 1); });
   const s = points[sel];
 
   return (
@@ -118,8 +128,8 @@ function TrendChart({ points, goal }: { points: CarbonResult[]; goal: number | n
               <Circle key={p._id} cx={x(i)} cy={y(p.totalKgCO2ePerMonth)} r={i === sel ? 6 : 4} fill={colors.primary} stroke={colors.surface} strokeWidth={2} />
             ))}
             {points.map((p, i) => {
-              if (!(i % every === 0 || i === points.length - 1)) return null;
-              const [day, year] = chartDateLines(p);
+              if (!labelled.has(i)) return null;
+              const [day, year] = chartDateLines(p, (dayCount.get(resultDayKey(p)) ?? 0) > 1);
               const weight = i === sel ? '700' : '400';
               const fill = i === sel ? colors.text : colors.textFaint;
               return (

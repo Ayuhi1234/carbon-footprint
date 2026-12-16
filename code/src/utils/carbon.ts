@@ -100,10 +100,22 @@ export function formatPeriod(period?: string, short = false) {
 // Chart label for one result, from its createdAt, as two lines: ["17 Nov", "2026"].
 // Every result gets its own date, so two results in the same month no longer both say "Nov".
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-export function chartDateLines(r: { createdAt?: string }): [string, string] {
+// withTime: the second line is the time ("2:46 PM") instead of the year, for a result
+// that shares its day with another one, so same-day results can be told apart (KAR-1080).
+export function chartDateLines(r: { createdAt?: string }, withTime = false): [string, string] {
   const d = r.createdAt ? new Date(r.createdAt) : null;
   if (!d || isNaN(d.getTime())) return ['', ''];
-  return [`${d.getDate()} ${SHORT_MONTHS[d.getMonth()]}`, String(d.getFullYear())];
+  const day = `${d.getDate()} ${SHORT_MONTHS[d.getMonth()]}`;
+  if (!withTime) return [day, String(d.getFullYear())];
+  const h = d.getHours();
+  return [day, `${h % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`];
+}
+
+// The local calendar day of a result ("2026-12-14"), to find results made on the same day.
+export function resultDayKey(r: { createdAt?: string }): string {
+  const d = r.createdAt ? new Date(r.createdAt) : null;
+  if (!d || isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 }
 
 // Same "Coming soon!" wording Profile uses for features that aren't live yet.
