@@ -97,6 +97,9 @@ export function CarbonAssessmentScreen({ navigation }: any) {
   const [reducedKg, setReducedKg] = useState<number | null>(null); // for the share message
   const [cardBox, setCardBox] = useState<{ width: number; height: number } | null>(null);
   const scrollRef = useRef<ScrollView>(null);
+  // Where the result starts in the chat, and whether the chat has already been moved
+  // there once: the result opens at its top, not at Share/Done at the bottom (KAR-1081).
+  const resultShownRef = useRef(false);
   // The text box, and whether the last answer was typed: if so, the cursor goes back
   // into the box when the next question shows, so the user can keep typing (KAR-623).
   const inputRef = useRef<TextInput>(null);
@@ -306,6 +309,17 @@ export function CarbonAssessmentScreen({ navigation }: any) {
     }
     answerField(f, o.value, o.label);
   };
+
+  // The result opens at its top, once: the footprint is the first thing seen, and
+  // Share and Done are a scroll away. Later layout changes don't move it (KAR-1081).
+  const onResultLayout = (y: number) => {
+    if (resultShownRef.current) return;
+    resultShownRef.current = true;
+    requestAnimationFrame(() => scrollRef.current?.scrollTo({ y: Math.max(0, y - 8), animated: true }));
+  };
+  useEffect(() => {
+    if (phase !== 'result') resultShownRef.current = false;
+  }, [phase]);
 
   // "See my footprint": send the last topic, which returns the result.
   const finish = () => {
@@ -632,7 +646,12 @@ export function CarbonAssessmentScreen({ navigation }: any) {
           ref={scrollRef}
           contentContainerStyle={[styles.thread, !current && androidBar > 0 ? { paddingBottom: 24 + androidBar } : null]}
           keyboardShouldPersistTaps="handled"
-          onContentSizeChange={() => { if (!editInPlace) scrollRef.current?.scrollToEnd({ animated: true }); }}
+          onContentSizeChange={() => {
+            // Once the result is showing, the chat never jumps to the end on its own:
+            // opening "What is CO₂e?" or the confetti changes the size too (KAR-1081).
+            if (phase === 'result') return;
+            if (!editInPlace) scrollRef.current?.scrollToEnd({ animated: true });
+          }}
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.hello}>
@@ -759,7 +778,7 @@ export function CarbonAssessmentScreen({ navigation }: any) {
           )}
 
           {phase === 'result' && result && (
-            <>
+            <View onLayout={(e) => onResultLayout(e.nativeEvent.layout.y)}>
               <BotBubble live><Text style={styles.botText}>That's everything! Here's your carbon footprint.</Text></BotBubble>
               <View style={styles.resultCard} onLayout={(e) => setCardBox({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
                 {milestone && cardBox && <Confetti width={cardBox.width} height={cardBox.height} />}
@@ -817,7 +836,7 @@ export function CarbonAssessmentScreen({ navigation }: any) {
                   <Text style={styles.ghostBtnText}>Done</Text>
                 </TouchableOpacity>
               </View>
-            </>
+            </View>
           )}
         </ScrollView>
 
